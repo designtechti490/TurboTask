@@ -71,7 +71,7 @@ export function TicketForm({
               <SelectLabel>Setor</SelectLabel>
               <SelectItem value="manutencao">Manutenção</SelectItem>
               <SelectItem value="rh">RH</SelectItem>
-              <SelectItem value="administracao">Administração</SelectItem>
+              <SelectItem value="administrativo">Administração</SelectItem>
               <SelectItem value="diretoria">Diretoria</SelectItem>
               <SelectItem value="recepcao">Recepção</SelectItem>
             </SelectGroup>

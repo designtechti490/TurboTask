@@ -21,6 +21,10 @@ interface TicketListProps {
   onDelete: (id: string) => void;
 }
 
+function getTicketCode(ticket: Ticket) {
+  return ticket.id.slice(0, 8).toUpperCase();
+}
+
 export function TicketList({
   tickets,
   isIT,
@@ -57,6 +61,9 @@ export function TicketList({
                   <TicketIcon className="h-4 w-4" />
                   {ticket.title}
                 </h3>
+                <p className="mt-1 text-xs text-blue-200">
+                  Código: {getTicketCode(ticket)}
+                </p>
                 <p className="mt-1 text-sm text-white/70">
                   {ticket.description}
                 </p>
