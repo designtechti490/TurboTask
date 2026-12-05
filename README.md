@@ -31,6 +31,17 @@ navigation lives in `src/components`, while reusable UI primitives remain in
 
 ![How to Setup and Run](github/how-to-setup.png)
 
+## ⚡ Performance test
+
+Run `npm run test:perf` to build the production bundle, serve it with Vite Preview,
+and measure login plus task and ticket creation in Chromium. Log in manually in
+the browser opened by Playwright. The test continues automatically when the
+Tarefas tab appears. Each run creates a uniquely named task and ticket in that
+account. The output includes timings for login and each creation step, total
+journey time, browser rendering metrics, and resource sizes; the same metrics
+are attached to the test result as JSON. This is a single-browser sample, not a
+server load test, and timings vary by machine and environment.
+
 ## 🔐 Supabase authentication and data isolation
 
 The app uses Supabase email/password authentication. Before running it, apply
