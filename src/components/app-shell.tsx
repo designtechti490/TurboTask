@@ -1,5 +1,5 @@
 import { useState, type ReactNode } from "react";
-import { Inbox, ListChecks } from "lucide-react";
+import { Inbox, ListChecks, UserRound } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
   Tabs,
@@ -10,18 +10,24 @@ import {
 
 interface AppShellProps {
   email: string;
+  avatarUrl: string | null;
   onSignOut: () => void;
   tasks: ReactNode;
   tickets: ReactNode;
+  account: ReactNode;
 }
 
 export function AppShell({
   email,
+  avatarUrl,
   onSignOut,
   tasks,
   tickets,
+  account,
 }: AppShellProps) {
-  const [activeTab, setActiveTab] = useState<"tasks" | "tickets">("tasks");
+  const [activeTab, setActiveTab] = useState<
+    "tasks" | "tickets" | "account"
+  >("tasks");
 
   return (
     <main className="flex min-h-screen flex-col bg-linear-to-r from-blue-500 to-purple-500 p-8 text-white">
@@ -33,6 +39,13 @@ export function AppShell({
           ✅ TurboTask
         </h1>
         <div className="flex items-center gap-3">
+          <span className="grid size-9 shrink-0 place-items-center overflow-hidden rounded-full border border-white/30 bg-blue-950/40 text-white">
+            {avatarUrl ? (
+              <img src={avatarUrl} alt="" className="size-full object-cover" />
+            ) : (
+              <UserRound aria-hidden="true" className="size-5" />
+            )}
+          </span>
           <span className="max-w-56 truncate text-xs text-white/80">
             {email}
           </span>
@@ -51,18 +64,21 @@ export function AppShell({
       <Tabs
         value={activeTab}
         onValueChange={(value) => {
-          if (value === "tasks" || value === "tickets") {
+          if (value === "tasks" || value === "tickets" || value === "account") {
             setActiveTab(value);
           }
         }}
         className="w-full flex-1"
       >
-        <TabsList className="mx-auto grid w-full max-w-3xl grid-cols-2 bg-blue-950/50">
+        <TabsList className="mx-auto grid w-full max-w-3xl grid-cols-3 bg-blue-950/50">
           <TabsTrigger value="tasks">
             <ListChecks /> Tarefas
           </TabsTrigger>
           <TabsTrigger value="tickets">
             <Inbox /> Chamados
+          </TabsTrigger>
+          <TabsTrigger value="account">
+            <UserRound /> Conta
           </TabsTrigger>
         </TabsList>
         <TabsContent
@@ -78,6 +94,13 @@ export function AppShell({
           className="data-[state=inactive]:hidden"
         >
           {tickets}
+        </TabsContent>
+        <TabsContent
+          value="account"
+          forceMount
+          className="data-[state=inactive]:hidden"
+        >
+          {account}
         </TabsContent>
       </Tabs>
     </main>

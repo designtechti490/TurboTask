@@ -6,6 +6,7 @@ import { supabase } from "@/lib/supabase";
 export function useAuth() {
   const [session, setSession] = useState<Session | null>(null);
   const [loading, setLoading] = useState(true);
+  const [avatarUrl, setAvatarUrl] = useState<string | null>(null);
   const [isSignUp, setIsSignUp] = useState(false);
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -42,6 +43,56 @@ export function useAuth() {
       subscription.unsubscribe();
     };
   }, []);
+
+  const userId = session?.user.id;
+  const avatarPath =
+    typeof session?.user.user_metadata.avatar_path === "string"
+      ? session.user.user_metadata.avatar_path
+      : null;
+
+  useEffect(() => {
+    let active = true;
+    setAvatarUrl(null);
+
+    if (!userId || !avatarPath) {
+      return () => {
+        active = false;
+      };
+    }
+
+    const loadAvatar = async () => {
+      try {
+        const { data, error } = await supabase.storage
+          .from("avatars")
+          .createSignedUrl(avatarPath, 60 * 60 * 24);
+
+        if (!active) return;
+        if (error) {
+          toast("Erro ao carregar foto de perfil", {
+            description: error.message,
+            style: { background: "#7f1d1d", color: "white" },
+          });
+          return;
+        }
+
+        setAvatarUrl(data.signedUrl);
+      } catch (avatarError) {
+        if (!active) return;
+        toast("Erro ao carregar foto de perfil", {
+          description:
+            avatarError instanceof Error
+              ? avatarError.message
+              : "Não foi possível carregar a foto da conta.",
+          style: { background: "#7f1d1d", color: "white" },
+        });
+      }
+    };
+
+    void loadAvatar();
+    return () => {
+      active = false;
+    };
+  }, [avatarPath, userId]);
 
   const submit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -91,6 +142,7 @@ export function useAuth() {
   return {
     session,
     loading,
+    avatarUrl,
     isSignUp,
     email,
     setEmail,

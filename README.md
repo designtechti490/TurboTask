@@ -48,7 +48,11 @@ The app uses Supabase email/password authentication. Before running it, apply
 [`supabase/migrations/20261125120000_user_owned_data.sql`](supabase/migrations/20261125120000_user_owned_data.sql)
 and then
 [`supabase/migrations/20261125133000_it_shared_tickets.sql`](supabase/migrations/20261125133000_it_shared_tickets.sql)
-to your Supabase project (for example, in the SQL Editor).
+and
+[`supabase/migrations/20261219193000_user_avatars.sql`](supabase/migrations/20261219193000_user_avatars.sql)
+to your Supabase project (for example, in the SQL Editor). The avatar
+migration creates a private Storage bucket where each account can manage only
+its own profile image.
 
 Existing records keep a `NULL` owner and are therefore hidden from signed-in
 users. Assign those records to the intended account before making them

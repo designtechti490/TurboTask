@@ -1,3 +1,5 @@
+import { useState } from "react";
+import { Eye, EyeOff } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import type { AuthState } from "@/features/auth/use-auth";
@@ -8,6 +10,8 @@ interface AuthPageProps {
 }
 
 export function AuthPage({ auth, onBack }: AuthPageProps) {
+  const [showPassword, setShowPassword] = useState(false);
+
   return (
     <main className="flex min-h-screen items-center justify-center bg-linear-to-r from-blue-500 to-purple-500 p-4 text-white">
       <form
@@ -42,16 +46,32 @@ export function AuthPage({ auth, onBack }: AuthPageProps) {
           onChange={(event) => auth.setEmail(event.target.value)}
           required
         />
-        <Input
-          type="password"
-          autoComplete={auth.isSignUp ? "new-password" : "current-password"}
-          placeholder="Sua senha (mín. 6 caracteres)"
-          aria-label="Sua senha"
-          value={auth.password}
-          onChange={(event) => auth.setPassword(event.target.value)}
-          minLength={6}
-          required
-        />
+        <div className="relative">
+          <Input
+            type={showPassword ? "text" : "password"}
+            autoComplete={auth.isSignUp ? "new-password" : "current-password"}
+            placeholder="Sua senha (mín. 6 caracteres)"
+            aria-label="Sua senha"
+            value={auth.password}
+            onChange={(event) => auth.setPassword(event.target.value)}
+            minLength={6}
+            required
+            className="pr-11"
+          />
+          <button
+            type="button"
+            onClick={() => setShowPassword((visible) => !visible)}
+            aria-label={showPassword ? "Ocultar senha" : "Mostrar senha"}
+            aria-pressed={showPassword}
+            className="absolute right-2 top-1/2 grid size-8 -translate-y-1/2 place-items-center rounded-md text-white/65 transition hover:bg-white/10 hover:text-white focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-white"
+          >
+            {showPassword ? (
+              <EyeOff aria-hidden="true" className="size-4" />
+            ) : (
+              <Eye aria-hidden="true" className="size-4" />
+            )}
+          </button>
+        </div>
 
         {auth.error && (
           <p role="alert" className="text-sm text-red-300">

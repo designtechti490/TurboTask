@@ -2,6 +2,7 @@ import { useState } from "react";
 import { AppShell } from "@/components/app-shell";
 import { AuthPage } from "@/features/auth/auth-page";
 import { useAuth } from "@/features/auth/use-auth";
+import { AccountPanel } from "@/features/account/account-panel";
 import { LandingPage } from "@/features/landing/landing-page";
 import { TasksPanel } from "@/features/tasks/tasks-panel";
 import { TicketsPanel } from "@/features/tickets/tickets-panel";
@@ -32,9 +33,11 @@ function App() {
   return (
     <AppShell
       email={user.email ?? ""}
+      avatarUrl={auth.avatarUrl}
       onSignOut={auth.signOut}
       tasks={<TasksPanel userId={user.id} />}
       tickets={<TicketsPanel userId={user.id} isIT={isIT} />}
+      account={<AccountPanel user={user} avatarUrl={auth.avatarUrl} />}
     />
   );
 }
