@@ -4,9 +4,10 @@ import type { AuthState } from "@/features/auth/use-auth";
 
 interface AuthPageProps {
   auth: AuthState;
+  onBack?: () => void;
 }
 
-export function AuthPage({ auth }: AuthPageProps) {
+export function AuthPage({ auth, onBack }: AuthPageProps) {
   return (
     <main className="flex min-h-screen items-center justify-center bg-linear-to-r from-blue-500 to-purple-500 p-4 text-white">
       <form
@@ -21,6 +22,16 @@ export function AuthPage({ auth }: AuthPageProps) {
             {auth.isSignUp ? "Crie sua conta" : "Entre para acessar suas tarefas"}
           </p>
         </div>
+
+        {onBack && (
+          <button
+            type="button"
+            onClick={onBack}
+            className="w-full text-xs text-white/70 underline hover:text-white"
+          >
+            Voltar para a página inicial
+          </button>
+        )}
 
         <Input
           type="email"

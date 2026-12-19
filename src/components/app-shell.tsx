@@ -1,6 +1,5 @@
 import { useState, type ReactNode } from "react";
 import { Inbox, ListChecks } from "lucide-react";
-import { AppFooter } from "@/components/app-footer";
 import { Button } from "@/components/ui/button";
 import {
   Tabs,
@@ -81,7 +80,6 @@ export function AppShell({
           {tickets}
         </TabsContent>
       </Tabs>
-      <AppFooter onNavigate={setActiveTab} />
     </main>
   );
 }

@@ -1,11 +1,14 @@
+import { useState } from "react";
 import { AppShell } from "@/components/app-shell";
 import { AuthPage } from "@/features/auth/auth-page";
 import { useAuth } from "@/features/auth/use-auth";
+import { LandingPage } from "@/features/landing/landing-page";
 import { TasksPanel } from "@/features/tasks/tasks-panel";
 import { TicketsPanel } from "@/features/tickets/tickets-panel";
 
 function App() {
   const auth = useAuth();
+  const [showAuth, setShowAuth] = useState(false);
 
   if (auth.loading) {
     return (
@@ -16,7 +19,11 @@ function App() {
   }
 
   if (!auth.session) {
-    return <AuthPage auth={auth} />;
+    return showAuth ? (
+      <AuthPage auth={auth} onBack={() => setShowAuth(false)} />
+    ) : (
+      <LandingPage onEnter={() => setShowAuth(true)} />
+    );
   }
 
   const { user } = auth.session;
