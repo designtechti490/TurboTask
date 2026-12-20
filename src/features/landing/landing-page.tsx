@@ -3,8 +3,6 @@ import {
   ArrowRight,
   Check,
   CircleCheck,
-  Cloud,
-  CreditCard,
   Download,
   Globe2,
   Inbox,
@@ -12,6 +10,7 @@ import {
   Monitor,
   Smartphone,
   Sparkles,
+  X,
 } from "lucide-react";
 import previewGif from "../../../github/preview.gif";
 import { Button } from "@/components/ui/button";
@@ -43,6 +42,59 @@ const steps = [
     title: "Resolva solicitações",
     description:
       "Abra chamados e acompanhe o andamento das solicitações em um espaço dedicado.",
+  },
+];
+
+const plans = [
+  {
+    name: "Free",
+    description: "Para começar a organizar sua rotina.",
+    price: "Grátis",
+    priceNote: "sem mensalidade",
+    highlighted: false,
+    features: [
+      { label: "1 usuário", included: true },
+      { label: "Acesso pela web", included: true },
+      { label: "Apps para desktop e celular", included: false },
+      { label: "Chamados", included: false },
+    ],
+  },
+  {
+    name: "Start",
+    description: "Mais espaço para sua rotina de trabalho.",
+    price: "R$ 14,90",
+    priceNote: "/ mês",
+    highlighted: false,
+    features: [
+      { label: "10 usuários", included: true },
+      { label: "Acesso pela web", included: true },
+      { label: "Apps para desktop e celular", included: false },
+      { label: "Chamados", included: false },
+    ],
+  },
+  {
+    name: "Plus",
+    description: "Mais liberdade, em todos os seus dispositivos.",
+    price: "R$ 29,90",
+    priceNote: "/ mês",
+    highlighted: true,
+    features: [
+      { label: "100 usuários", included: true },
+      { label: "Web, desktop e celular", included: true },
+      { label: "Chamados", included: false },
+    ],
+  },
+  {
+    name: "Empresarial",
+    description: "Recursos para organizar e atender sua equipe.",
+    price: "R$ 79,90",
+    priceNote: "/ mês",
+    highlighted: false,
+    features: [
+      { label: "Até 500 usuários incluídos", included: true },
+      { label: "Web, desktop e celular", included: true },
+      { label: "Chamados para a equipe", included: true },
+    ],
   },
 ];
 
@@ -251,12 +303,12 @@ export function LandingPage({ onEnter }: LandingPageProps) {
             <DownloadCard
               icon={Monitor}
               title="Aplicativo para desktop"
-              description="Uma experiência dedicada para Windows e macOS."
+              description="Previsto para os planos Plus e Empresarial."
             />
             <DownloadCard
               icon={Smartphone}
               title="Aplicativo para celular"
-              description="Leve sua organização com você no iOS e Android."
+              description="Previsto para os planos Plus e Empresarial."
             />
           </div>
         </div>
@@ -272,66 +324,83 @@ export function LandingPage({ onEnter }: LandingPageProps) {
               Acesso ao produto
             </p>
             <h2 className="mt-4 text-3xl font-black tracking-tight sm:text-4xl">
-              Uma forma de organizar que{" "}
+              Planos que acompanham{" "}
               <span className="bg-linear-to-r from-cyan-300 to-violet-400 bg-clip-text text-transparent">
-                combina com você
+                seu ritmo
               </span>
             </h2>
             <p className="mt-4 text-base leading-7 text-slate-300">
-              Veja exemplos das modalidades que estamos considerando para o
-              TurboTask.
+              Escolha o nível de recursos ideal para sua rotina ou para sua
+              equipe.
             </p>
           </div>
 
-          <div className="mx-auto mt-12 grid max-w-4xl gap-5 md:grid-cols-2">
-            <article className="rounded-3xl border border-white/10 bg-white/4 p-7">
-              <span className="grid size-12 place-items-center rounded-2xl bg-blue-500/15 text-blue-300">
-                <Cloud className="size-6" />
-              </span>
-              <h3 className="mt-5 text-xl font-bold text-slate-100">
-                Assinatura
-              </h3>
-              <p className="mt-2 min-h-12 text-sm leading-6 text-slate-300">
-                Acesso contínuo ao produto por um plano recorrente.
-              </p>
-              <div className="mt-6 border-t border-white/10 pt-5">
-                <p className="text-3xl font-black text-white">
-                  R$ 19,90
-                  <span className="ml-1 text-sm font-medium text-slate-300">
-                    / mês
+          <div className="mx-auto mt-12 grid max-w-7xl gap-4 md:grid-cols-2 xl:grid-cols-4">
+            {plans.map((plan) => (
+              <article
+                key={plan.name}
+                className={`relative flex flex-col rounded-3xl border p-6 ${
+                  plan.highlighted
+                    ? "border-blue-400/50 bg-linear-to-b from-blue-500/15 to-violet-500/10 shadow-xl shadow-blue-950/30"
+                    : "border-white/10 bg-white/[0.04]"
+                }`}
+              >
+                {plan.highlighted && (
+                  <span className="absolute -top-3 right-5 rounded-full bg-linear-to-r from-blue-500 to-violet-500 px-3 py-1 text-[10px] font-bold uppercase tracking-wider text-white">
+                    Mais popular
                   </span>
+                )}
+                <h3 className="text-xl font-bold text-slate-100">
+                  {plan.name}
+                </h3>
+                <p className="mt-2 min-h-12 text-sm leading-6 text-slate-300">
+                  {plan.description}
                 </p>
-                <p className="mt-2 flex items-center gap-2 text-xs font-semibold text-blue-200">
-                  <CreditCard className="size-4" />
-                  Valor ilustrativo
-                </p>
-              </div>
-            </article>
-            <article className="rounded-3xl border border-white/10 bg-white/4 p-7">
-              <span className="grid size-12 place-items-center rounded-2xl bg-violet-500/15 text-violet-300">
-                <Download className="size-6" />
-              </span>
-              <h3 className="mt-5 text-xl font-bold text-slate-100">Compra</h3>
-              <p className="mt-2 min-h-12 text-sm leading-6 text-slate-300">
-                Opção de compra única, sujeita à disponibilidade futura.
-              </p>
-              <div className="mt-6 border-t border-white/10 pt-5">
-                <p className="text-3xl font-black text-white">
-                  R$ 199,90
-                  <span className="ml-1 text-sm font-medium text-slate-300">
-                    pagamento único
-                  </span>
-                </p>
-                <p className="mt-2 flex items-center gap-2 text-xs font-semibold text-violet-200">
-                  <CreditCard className="size-4" />
-                  Valor ilustrativo
-                </p>
-              </div>
-            </article>
+                <div className="mt-6 border-t border-white/10 pt-5">
+                  <p className="text-3xl font-black text-white">{plan.price}</p>
+                  <p className="mt-1 text-xs text-slate-400">
+                    {plan.priceNote}
+                  </p>
+                </div>
+                <ul className="mt-6 space-y-4 border-t border-white/10 pt-5">
+                  {plan.features.map((feature) => (
+                    <li
+                      key={feature.label}
+                      className="flex items-start gap-2.5 text-sm leading-5"
+                    >
+                      <span
+                        className={
+                          feature.included
+                            ? "mt-0.5 text-emerald-300"
+                            : "mt-0.5 text-slate-500"
+                        }
+                      >
+                        {feature.included ? (
+                          <Check aria-hidden="true" className="size-4" />
+                        ) : (
+                          <X aria-hidden="true" className="size-4" />
+                        )}
+                      </span>
+                      <span
+                        className={
+                          feature.included ? "text-slate-200" : "text-slate-500"
+                        }
+                      >
+                        {feature.label}
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+                <span className="mt-auto pt-7 text-xs font-semibold uppercase tracking-wide text-blue-200">
+                  Disponível em breve
+                </span>
+              </article>
+            ))}
           </div>
           <p className="mt-8 text-center text-xs leading-5 text-slate-400">
-            Valores fictícios, apenas para exemplificar os modelos. As
-            modalidades ainda não estão disponíveis para contratação.
+            Esta é uma proposta ilustrativa: preços, limites, quantidade de
+            usuários e acesso aos apps podem mudar. Os planos ainda não estão
+            disponíveis e essas regras não são aplicadas no app.
           </p>
         </div>
       </section>
