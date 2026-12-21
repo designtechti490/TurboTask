@@ -19,6 +19,7 @@ import { supabase } from "@/lib/supabase";
 interface AccountPanelProps {
   user: User;
   avatarUrl: string | null;
+  target?: "profile" | "settings";
 }
 
 const avatarExtensions: Record<string, string> = {
@@ -34,7 +35,11 @@ function showError(title: string, message: string) {
   });
 }
 
-export function AccountPanel({ user, avatarUrl }: AccountPanelProps) {
+export function AccountPanel({
+  user,
+  avatarUrl,
+  target,
+}: AccountPanelProps) {
   const [username, setUsername] = useState(
     typeof user.user_metadata.username === "string"
       ? user.user_metadata.username
@@ -54,6 +59,20 @@ export function AccountPanel({ user, avatarUrl }: AccountPanelProps) {
   useEffect(() => {
     setEmail(user.email ?? "");
   }, [user.email]);
+
+  useEffect(() => {
+    if (!target) return;
+
+    const targetId =
+      target === "profile" ? "account-profile" : "account-settings";
+    const frame = window.requestAnimationFrame(() => {
+      document
+        .getElementById(targetId)
+        ?.scrollIntoView({ behavior: "smooth", block: "start" });
+    });
+
+    return () => window.cancelAnimationFrame(frame);
+  }, [target]);
 
   const updateProfile = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -233,7 +252,10 @@ export function AccountPanel({ user, avatarUrl }: AccountPanelProps) {
   };
 
   return (
-    <section className="mx-auto mt-8 w-full max-w-3xl space-y-6">
+    <section
+      id="account-profile"
+      className="mx-auto mt-8 w-full max-w-3xl space-y-6"
+    >
       <div>
         <h2 className="text-2xl font-bold">Perfil e configurações</h2>
         <p className="mt-1 text-sm text-white/70">
@@ -305,7 +327,10 @@ export function AccountPanel({ user, avatarUrl }: AccountPanelProps) {
         </form>
       </Card>
 
-      <Card className="gap-5 rounded-2xl border-white/10 bg-blue-950/70 p-6 text-white shadow-xl">
+      <Card
+        id="account-settings"
+        className="gap-5 rounded-2xl border-white/10 bg-blue-950/70 p-6 text-white shadow-xl"
+      >
         <div className="flex items-center gap-3">
           <span className="grid size-10 place-items-center rounded-xl bg-blue-400/10 text-blue-200">
             <Mail className="size-5" />

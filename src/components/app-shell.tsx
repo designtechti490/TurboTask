@@ -11,6 +11,7 @@ import {
 interface AppShellProps {
   email: string;
   avatarUrl: string | null;
+  initialTab?: "tasks" | "tickets" | "account";
   onSignOut: () => void;
   tasks: ReactNode;
   tickets: ReactNode;
@@ -20,6 +21,7 @@ interface AppShellProps {
 export function AppShell({
   email,
   avatarUrl,
+  initialTab = "tasks",
   onSignOut,
   tasks,
   tickets,
@@ -27,7 +29,7 @@ export function AppShell({
 }: AppShellProps) {
   const [activeTab, setActiveTab] = useState<
     "tasks" | "tickets" | "account"
-  >("tasks");
+  >(initialTab);
 
   return (
     <main className="flex min-h-screen flex-col bg-linear-to-r from-blue-500 to-purple-500 p-8 text-white">

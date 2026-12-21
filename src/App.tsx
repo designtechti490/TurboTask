@@ -10,6 +10,12 @@ import { TicketsPanel } from "@/features/tickets/tickets-panel";
 function App() {
   const auth = useAuth();
   const [showAuth, setShowAuth] = useState(false);
+  const [initialTab, setInitialTab] = useState<
+    "tasks" | "tickets" | "account"
+  >("tasks");
+  const [accountTarget, setAccountTarget] = useState<
+    "profile" | "settings" | undefined
+  >();
 
   if (auth.loading) {
     return (
@@ -23,7 +29,18 @@ function App() {
     return showAuth ? (
       <AuthPage auth={auth} onBack={() => setShowAuth(false)} />
     ) : (
-      <LandingPage onEnter={() => setShowAuth(true)} />
+      <LandingPage
+        onEnter={() => {
+          setInitialTab("tasks");
+          setAccountTarget(undefined);
+          setShowAuth(true);
+        }}
+        onAccountEnter={(target) => {
+          setInitialTab("account");
+          setAccountTarget(target);
+          setShowAuth(true);
+        }}
+      />
     );
   }
 
@@ -34,10 +51,17 @@ function App() {
     <AppShell
       email={user.email ?? ""}
       avatarUrl={auth.avatarUrl}
+      initialTab={initialTab}
       onSignOut={auth.signOut}
       tasks={<TasksPanel userId={user.id} />}
       tickets={<TicketsPanel userId={user.id} isIT={isIT} />}
-      account={<AccountPanel user={user} avatarUrl={auth.avatarUrl} />}
+      account={
+        <AccountPanel
+          user={user}
+          avatarUrl={auth.avatarUrl}
+          target={accountTarget}
+        />
+      }
     />
   );
 }

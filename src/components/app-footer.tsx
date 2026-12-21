@@ -19,6 +19,10 @@ const accountLinks = [
   { label: "Configurações", icon: Settings },
 ];
 
+interface AppFooterProps {
+  onAccountClick: (target: "profile" | "settings") => void;
+}
+
 function ComingSoonLink({
   icon: Icon,
   label,
@@ -39,7 +43,7 @@ function ComingSoonLink({
   );
 }
 
-export function AppFooter() {
+export function AppFooter({ onAccountClick }: AppFooterProps) {
   return (
     <footer className="mt-12 w-full border-y border-white/10 bg-slate-900/70 shadow-2xl shadow-blue-950/20 backdrop-blur-md">
       <div className="mx-auto max-w-7xl px-5 py-8 sm:px-8 sm:py-10 lg:px-12">
@@ -88,9 +92,21 @@ export function AppFooter() {
               Minha conta
             </h2>
             <ul className="mt-3 space-y-3">
-              {accountLinks.map(({ label, icon }) => (
+              {accountLinks.map(({ label, icon: Icon }, index) => (
                 <li key={label}>
-                  <ComingSoonLink icon={icon} label={label} />
+                  <button
+                    type="button"
+                    onClick={() =>
+                      onAccountClick(index === 0 ? "profile" : "settings")
+                    }
+                    className="inline-flex items-center gap-2 text-sm font-medium text-slate-300 transition-colors hover:text-white focus-visible:rounded-sm focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-blue-400"
+                  >
+                    <Icon
+                      aria-hidden="true"
+                      className="size-4 text-blue-300"
+                    />
+                    {label}
+                  </button>
                 </li>
               ))}
             </ul>

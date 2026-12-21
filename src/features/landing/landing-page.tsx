@@ -19,6 +19,7 @@ import { MacWindowFrame } from "@/features/landing/mac-window-frame";
 
 interface LandingPageProps {
   onEnter: () => void;
+  onAccountEnter: (target: "profile" | "settings") => void;
 }
 
 const steps = [
@@ -98,7 +99,7 @@ const plans = [
   },
 ];
 
-export function LandingPage({ onEnter }: LandingPageProps) {
+export function LandingPage({ onEnter, onAccountEnter }: LandingPageProps) {
   return (
     <main className="min-h-screen overflow-hidden bg-[#080d18] text-slate-100">
       <header className="relative z-10 mx-auto flex w-full max-w-7xl items-center justify-between px-5 py-5 sm:px-8 lg:px-12">
@@ -405,7 +406,7 @@ export function LandingPage({ onEnter }: LandingPageProps) {
         </div>
       </section>
 
-      <AppFooter />
+      <AppFooter onAccountClick={onAccountEnter} />
     </main>
   );
 }
