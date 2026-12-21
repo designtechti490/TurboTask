@@ -343,7 +343,7 @@ export function LandingPage({ onEnter, onAccountEnter }: LandingPageProps) {
                 className={`relative flex flex-col rounded-3xl border p-6 ${
                   plan.highlighted
                     ? "border-blue-400/50 bg-linear-to-b from-blue-500/15 to-violet-500/10 shadow-xl shadow-blue-950/30"
-                    : "border-white/10 bg-white/[0.04]"
+                    : "border-white/10 bg-white/4"
                 }`}
               >
                 {plan.highlighted && (

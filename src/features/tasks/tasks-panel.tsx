@@ -1,11 +1,58 @@
-import { useEffect, useState } from "react";
 import {
+  Component,
+  useEffect,
+  useState,
+  type ChangeEvent,
+  type ErrorInfo,
+  type ReactNode,
+} from "react";
+import { createPortal } from "react-dom";
+import {
+  AlignCenter,
+  AlignLeft,
+  AlignRight,
+  Bold,
+  Code2,
   CheckCircle2,
+  ExternalLink,
+  FileText,
+  Download,
+  Heading1,
+  Italic,
+  ImagePlus,
+  Link,
+  ZoomIn,
+  X,
+  List,
+  ListOrdered,
+  Paperclip,
   Pencil,
   Plus,
+  Quote,
+  Redo2,
+  Strikethrough,
   Trash2,
+  Underline,
+  Undo2,
 } from "lucide-react";
 import { AnimatePresence, motion } from "motion/react";
+import {
+  createPlateEditor,
+  Plate,
+  PlateContainer,
+  PlateContent,
+} from "platejs/react";
+import { BaseParagraphPlugin } from "platejs";
+import type { Descendant, TElement } from "platejs";
+import {
+  BlockquotePlugin,
+  HeadingPlugin,
+  BasicMarksPlugin,
+} from "@platejs/basic-nodes/react";
+import { TextAlignPlugin } from "@platejs/basic-styles/react";
+import { ListPlugin } from "@platejs/list/react";
+import { LinkPlugin } from "@platejs/link/react";
+import { Image, ImagePlugin } from "@platejs/media/react";
 import { toast } from "sonner";
 import {
   AlertDialog,
@@ -20,12 +67,637 @@ import {
 } from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
-import { Input } from "@/components/ui/input";
 import { supabase } from "@/lib/supabase";
 import type { Task, TaskFilter } from "@/features/tasks/types";
 
 interface TasksPanelProps {
   userId: string;
+}
+
+function textToValue(text: string): TElement[] {
+  return (text.split(/\n/).length ? text.split(/\n/) : [""]).map(
+    (paragraph) => {
+      const imageMatch = paragraph.match(/^!\[.*?\]\((.+)\)$/);
+      if (imageMatch) {
+        return {
+          type: "img",
+          url: imageMatch[1],
+          children: [{ text: "" }],
+        };
+      }
+      return {
+        type: "p",
+        children: [{ text: paragraph }],
+      };
+    },
+  );
+}
+
+function valueToText(value: Descendant[]): string {
+  const readNode = (node: Descendant): string => {
+    if ("text" in node && typeof node.text === "string") return node.text;
+    if ("url" in node && typeof node.url === "string") {
+      return `![Imagem](${node.url})`;
+    }
+    if ("children" in node && Array.isArray(node.children)) {
+      return node.children
+        .map((child) => readNode(child as Descendant))
+        .join("");
+    }
+    return "";
+  };
+
+  return value
+    .map((node) => readNode(node))
+    .join("\n")
+    .trim();
+}
+
+function TaskContent({
+  text,
+  completed = false,
+}: {
+  text: string;
+  completed?: boolean;
+}) {
+  const [previewImage, setPreviewImage] = useState<{
+    url: string;
+    name: string;
+  } | null>(null);
+
+  useEffect(() => {
+    if (!previewImage) return;
+
+    const closeOnEscape = (event: KeyboardEvent) => {
+      if (event.key === "Escape") setPreviewImage(null);
+    };
+
+    window.addEventListener("keydown", closeOnEscape);
+    return () => window.removeEventListener("keydown", closeOnEscape);
+  }, [previewImage]);
+  const lines = text.split(/\n/);
+  const attachmentPattern = /(!?\[([^\]]+)\]\((https?:\/\/[^)\s]+)\))/g;
+
+  const getDocumentType = (fileName: string) => {
+    const extension = fileName.split(".").pop()?.toUpperCase();
+    return extension || "ARQUIVO";
+  };
+
+  const downloadDocument = async (url: string, fileName: string) => {
+    try {
+      const response = await fetch(url);
+      if (!response.ok) {
+        throw new Error(
+          `Não foi possível baixar o arquivo (${response.status}).`,
+        );
+      }
+
+      const blob = await response.blob();
+      const objectUrl = URL.createObjectURL(blob);
+      const link = document.createElement("a");
+      link.href = objectUrl;
+      link.download = fileName;
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      URL.revokeObjectURL(objectUrl);
+    } catch (error) {
+      toast("Não foi possível iniciar o download", {
+        description:
+          error instanceof Error ? error.message : "Tente novamente.",
+        style: { background: "#7f1d1d", color: "white" },
+      });
+    }
+  };
+
+  return (
+    <>
+      <span className="flex min-w-0 flex-1 flex-col items-start gap-3">
+        {lines.map((line, index) => {
+          if (!line) return null;
+
+          const parts: ReactNode[] = [];
+          let lastIndex = 0;
+
+          for (const match of line.matchAll(attachmentPattern)) {
+            const matchIndex = match.index ?? 0;
+            if (matchIndex > lastIndex) {
+              parts.push(
+                <span
+                  key={`text-${index}-${lastIndex}`}
+                  className={`wrap-break-word ${completed ? "line-through" : ""}`}
+                >
+                  {line.slice(lastIndex, matchIndex)}
+                </span>,
+              );
+            }
+
+            const fullMatch = match[1];
+            const name = match[2];
+            const url = match[3];
+            const isImage = fullMatch.startsWith("!");
+
+            if (isImage) {
+              parts.push(
+                <button
+                  key={`image-${index}-${matchIndex}`}
+                  type="button"
+                  onClick={() => setPreviewImage({ url, name })}
+                  title="Ampliar imagem"
+                  aria-label={`Ampliar imagem ${name || "da tarefa"}`}
+                  className="relative self-start overflow-hidden rounded-lg ring-1 ring-white/10 transition hover:ring-blue-300/60 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-300"
+                >
+                  <img
+                    src={url}
+                    alt={name || "Imagem da tarefa"}
+                    className="max-h-30 max-w-full object-contain"
+                    loading="lazy"
+                  />
+                  <span className="absolute bottom-2 right-2 grid size-8 place-items-center rounded-full bg-slate-950/80 text-white shadow-lg">
+                    <ZoomIn className="size-4" />
+                  </span>
+                </button>,
+              );
+            } else {
+              const documentType = getDocumentType(name);
+              parts.push(
+                <span
+                  key={`document-${index}-${matchIndex}`}
+                  className="inline-flex max-w-full flex-wrap items-center gap-3 rounded-xl border border-white/15 bg-white/10 p-3 text-left text-white shadow-sm"
+                >
+                  <span className="grid size-10 shrink-0 place-items-center rounded-lg bg-blue-500/20 text-blue-200 ring-1 ring-white/10">
+                    {documentType === "PDF" ? (
+                      <FileText className="size-5" />
+                    ) : (
+                      <Paperclip className="size-5" />
+                    )}
+                  </span>
+                  <span className="min-w-0 flex-1">
+                    <span className="block max-w-64 truncate text-sm font-semibold">
+                      {name}
+                    </span>
+                    <span className="mt-0.5 block text-[10px] font-bold uppercase tracking-wider text-blue-200">
+                      {documentType} anexado
+                    </span>
+                  </span>
+                  <span className="flex shrink-0 items-center gap-1">
+                    <a
+                      href={url}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      title={`Abrir ${name} no navegador`}
+                      aria-label={`Abrir documento ${name} no navegador`}
+                      className="inline-flex h-8 items-center gap-1.5 rounded-md px-2 text-xs font-semibold text-blue-100 transition hover:bg-white/10 hover:text-white"
+                    >
+                      <ExternalLink className="size-3.5" />
+                      Abrir
+                    </a>
+                    <button
+                      type="button"
+                      onClick={() => void downloadDocument(url, name)}
+                      title={`Baixar ${name} para escolher um aplicativo`}
+                      aria-label={`Baixar documento ${name}`}
+                      className="inline-flex h-8 items-center gap-1.5 rounded-md px-2 text-xs font-semibold text-blue-100 transition hover:bg-white/10 hover:text-white"
+                    >
+                      <Download className="size-3.5" />
+                      Baixar
+                    </button>
+                  </span>
+                </span>,
+              );
+            }
+
+            lastIndex = matchIndex + fullMatch.length;
+          }
+
+          if (lastIndex < line.length) {
+            parts.push(
+              <span
+                key={`text-${index}-${lastIndex}`}
+                className={`wrap-break-word ${completed ? "line-through" : ""}`}
+              >
+                {line.slice(lastIndex)}
+              </span>,
+            );
+          }
+
+          if (parts.length === 0) {
+            parts.push(
+              <span
+                key={`text-${index}-fallback`}
+                className={completed ? "line-through" : ""}
+              >
+                {line}
+              </span>,
+            );
+          }
+
+          return (
+            <span
+              key={`${index}-${line}`}
+              className="flex min-w-0 flex-wrap items-start gap-2"
+            >
+              {parts}
+            </span>
+          );
+        })}
+      </span>
+      {previewImage &&
+        createPortal(
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-label={`Imagem ampliada: ${previewImage.name}`}
+            className="fixed inset-0 z-100 flex items-center justify-center bg-slate-950/85 p-3 backdrop-blur-sm sm:p-6"
+            onClick={() => setPreviewImage(null)}
+          >
+            <div
+              className="flex max-h-[calc(100vh-1.5rem)] w-full max-w-6xl flex-col overflow-hidden rounded-2xl border border-white/10 bg-slate-900 shadow-2xl"
+              onClick={(event) => event.stopPropagation()}
+            >
+              <div className="flex min-h-12 shrink-0 items-center justify-between border-b border-white/10 px-4 py-3">
+                <div className="flex min-w-0 items-center gap-2">
+                  <span className="size-3 shrink-0 rounded-full bg-[#ff5f56]" />
+                  <span className="size-3 shrink-0 rounded-full bg-[#ffbd2e]" />
+                  <span className="size-3 shrink-0 rounded-full bg-[#27c93f]" />
+                  <span className="ml-2 max-w-[40vw] truncate text-sm font-medium text-slate-200">
+                    {previewImage.name || "Imagem da tarefa"}
+                  </span>
+                </div>
+                <button
+                  type="button"
+                  aria-label="Fechar imagem ampliada"
+                  onClick={() => setPreviewImage(null)}
+                  autoFocus
+                  className="ml-4 inline-flex size-9 shrink-0 items-center justify-center rounded-lg bg-white/10 text-slate-200 transition hover:bg-white/20 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
+                >
+                  <X className="size-4" />
+                </button>
+              </div>
+              <div className="min-h-0 flex-1 overflow-auto bg-slate-950 p-3 sm:p-5">
+                <img
+                  src={previewImage.url}
+                  alt={previewImage.name || "Imagem ampliada da tarefa"}
+                  className="mx-auto block max-h-[calc(100vh-8rem)] max-w-full object-contain"
+                />
+              </div>
+            </div>
+          </div>,
+          document.body,
+        )}
+    </>
+  );
+}
+
+interface TaskTextEditorProps {
+  userId: string;
+  value: string;
+  onChange: (value: string) => void;
+  placeholder: string;
+  autoFocus?: boolean;
+  className?: string;
+}
+
+class TaskEditorErrorBoundary extends Component<
+  { children: ReactNode; value: string; onChange: (value: string) => void },
+  { hasError: boolean }
+> {
+  state = { hasError: false };
+
+  static getDerivedStateFromError() {
+    return { hasError: true };
+  }
+
+  componentDidCatch(error: Error, info: ErrorInfo) {
+    console.error("Erro no editor de tarefas:", error, info);
+  }
+
+  render() {
+    if (this.state.hasError) {
+      return (
+        <textarea
+          value={this.props.value}
+          onChange={(event) => this.props.onChange(event.target.value)}
+          className="min-h-16 w-full rounded-md border border-blue-800 bg-transparent px-3 py-2 text-base text-white outline-none"
+        />
+      );
+    }
+    return this.props.children;
+  }
+}
+
+function TaskTextEditor({
+  userId,
+  value,
+  onChange,
+  placeholder,
+  autoFocus,
+  className,
+}: TaskTextEditorProps) {
+  const [uploadingImage, setUploadingImage] = useState(false);
+  const [uploadingDocument, setUploadingDocument] = useState(false);
+  const [editor] = useState(() =>
+    createPlateEditor({
+      plugins: [
+        BaseParagraphPlugin,
+        BasicMarksPlugin,
+        HeadingPlugin,
+        BlockquotePlugin,
+        ListPlugin,
+        LinkPlugin,
+        TextAlignPlugin,
+        ImagePlugin.withComponent(Image),
+      ],
+      value: textToValue(value),
+    }),
+  );
+
+  useEffect(() => {
+    if (valueToText(editor.children as Descendant[]) !== value) {
+      editor.tf.setValue(textToValue(value));
+    }
+  }, [editor, value]);
+
+  const attachImage = async (event: ChangeEvent<HTMLInputElement>) => {
+    const file = event.target.files?.[0];
+    event.target.value = "";
+    if (!file) return;
+
+    if (!file.type.startsWith("image/")) {
+      toast("Formato inválido", {
+        description: "Selecione um arquivo de imagem.",
+        style: { background: "#7f1d1d", color: "white" },
+      });
+      return;
+    }
+    if (file.size > 5 * 1024 * 1024) {
+      toast("Imagem muito grande", {
+        description: "O tamanho máximo é 5 MB.",
+        style: { background: "#7f1d1d", color: "white" },
+      });
+      return;
+    }
+
+    setUploadingImage(true);
+    const extension = file.name.split(".").pop()?.toLowerCase() || "png";
+    const path = `${userId}/tasks/${crypto.randomUUID()}.${extension}`;
+
+    try {
+      const { error: uploadError } = await supabase.storage
+        .from("task-attachments")
+        .upload(path, file, {
+          cacheControl: "3600",
+          contentType: file.type,
+          upsert: false,
+        });
+
+      if (uploadError) {
+        toast("Não foi possível anexar a imagem", {
+          description: uploadError.message,
+          style: { background: "#7f1d1d", color: "white" },
+        });
+        return;
+      }
+
+      const { data, error: urlError } = await supabase.storage
+        .from("task-attachments")
+        .createSignedUrl(path, 60 * 60 * 24);
+
+      if (urlError || !data?.signedUrl) {
+        toast("Não foi possível carregar o anexo", {
+          description: urlError?.message ?? "URL temporária indisponível.",
+          style: { background: "#7f1d1d", color: "white" },
+        });
+        return;
+      }
+
+      editor.tf.insertNodes({
+        type: "img",
+        url: data.signedUrl,
+        children: [{ text: "" }],
+      });
+    } catch (error) {
+      toast("Não foi possível anexar a imagem", {
+        description:
+          error instanceof Error ? error.message : "Tente novamente.",
+        style: { background: "#7f1d1d", color: "white" },
+      });
+    } finally {
+      setUploadingImage(false);
+    }
+  };
+
+  const attachDocument = async (event: ChangeEvent<HTMLInputElement>) => {
+    const file = event.target.files?.[0];
+    event.target.value = "";
+    if (!file) return;
+
+    const allowedTypes = [
+      "application/pdf",
+      "application/msword",
+      "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+      "application/vnd.ms-excel",
+      "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+      "application/vnd.ms-powerpoint",
+      "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+      "text/plain",
+      "text/csv",
+      "text/markdown",
+      "text/x-markdown",
+    ];
+    const allowedExtensions = [
+      "pdf",
+      "doc",
+      "docx",
+      "xls",
+      "xlsx",
+      "ppt",
+      "pptx",
+      "txt",
+      "csv",
+      "md",
+    ];
+    const extension = file.name.split(".").pop()?.toLowerCase() || "pdf";
+
+    if (
+      !allowedTypes.includes(file.type) &&
+      !allowedExtensions.includes(extension)
+    ) {
+      toast("Formato inválido", {
+        description:
+          "Selecione PDF, DOC, DOCX, XLS, XLSX, PPT, PPTX, TXT, CSV ou MD.",
+        style: { background: "#7f1d1d", color: "white" },
+      });
+      return;
+    }
+    if (file.size > 10 * 1024 * 1024) {
+      toast("Documento muito grande", {
+        description: "O tamanho máximo é 10 MB.",
+        style: { background: "#7f1d1d", color: "white" },
+      });
+      return;
+    }
+
+    setUploadingDocument(true);
+    const path = `${userId}/tasks/documents/${crypto.randomUUID()}.${extension}`;
+
+    try {
+      const { error: uploadError } = await supabase.storage
+        .from("task-documents")
+        .upload(path, file, {
+          cacheControl: "3600",
+          contentType: file.type,
+          upsert: false,
+        });
+
+      if (uploadError) {
+        toast("Não foi possível anexar o documento", {
+          description: uploadError.message,
+          style: { background: "#7f1d1d", color: "white" },
+        });
+        return;
+      }
+
+      const { data, error: urlError } = await supabase.storage
+        .from("task-documents")
+        .createSignedUrl(path, 60 * 60 * 24);
+
+      if (urlError || !data?.signedUrl) {
+        toast("Não foi possível carregar o documento", {
+          description: urlError?.message ?? "URL temporária indisponível.",
+          style: { background: "#7f1d1d", color: "white" },
+        });
+        return;
+      }
+
+      editor.tf.insertText(`[${file.name}](${data.signedUrl})`);
+      toast("Documento anexado", {
+        description: file.name,
+      });
+    } catch (error) {
+      toast("Não foi possível anexar o documento", {
+        description:
+          error instanceof Error ? error.message : "Tente novamente.",
+        style: { background: "#7f1d1d", color: "white" },
+      });
+    } finally {
+      setUploadingDocument(false);
+    }
+  };
+
+  const toolbarButton = (
+    label: string,
+    Icon: typeof Bold,
+    action: () => void,
+  ) => (
+    <button
+      type="button"
+      aria-label={label}
+      title={label}
+      onMouseDown={(event) => event.preventDefault()}
+      onClick={action}
+      className="grid size-8 shrink-0 place-items-center rounded-md text-blue-100 transition hover:bg-white/10 hover:text-white"
+    >
+      <Icon className="size-4" />
+    </button>
+  );
+
+  return (
+    <TaskEditorErrorBoundary value={value} onChange={onChange}>
+      <Plate
+        editor={editor}
+        onChange={({ value: nextValue }) =>
+          onChange(valueToText(nextValue as Descendant[]))
+        }
+      >
+        <div
+          className={`overflow-hidden rounded-md border border-blue-800 bg-transparent ${className ?? ""}`}
+        >
+          <div className="flex flex-wrap gap-0.5 border-b border-blue-800/70 bg-blue-950/40 px-2 py-1.5">
+            {toolbarButton("Desfazer", Undo2, () => editor.undo())}
+            {toolbarButton("Refazer", Redo2, () => editor.redo())}
+            {toolbarButton("Negrito", Bold, () => editor.tf.toggleMark("bold"))}
+            {toolbarButton("Italico", Italic, () =>
+              editor.tf.toggleMark("italic"),
+            )}
+            {toolbarButton("Sublinhado", Underline, () =>
+              editor.tf.toggleMark("underline"),
+            )}
+            {toolbarButton("Tachado", Strikethrough, () =>
+              editor.tf.toggleMark("strikethrough"),
+            )}
+            {toolbarButton("Codigo", Code2, () => editor.tf.toggleMark("code"))}
+            {toolbarButton("Titulo", Heading1, () =>
+              editor.tf.toggleBlock("h1"),
+            )}
+            {toolbarButton("Citacao", Quote, () =>
+              editor.tf.toggleBlock("blockquote"),
+            )}
+            {toolbarButton("Lista", List, () =>
+              editor.tf.toggleBlock("bulleted"),
+            )}
+            {toolbarButton("Lista numerada", ListOrdered, () =>
+              editor.tf.toggleBlock("numbered"),
+            )}
+            {toolbarButton("Alinhar a esquerda", AlignLeft, () =>
+              editor.tf.setNodes({ align: "left" }),
+            )}
+            {toolbarButton("Centralizar", AlignCenter, () =>
+              editor.tf.setNodes({ align: "center" }),
+            )}
+            {toolbarButton("Alinhar a direita", AlignRight, () =>
+              editor.tf.setNodes({ align: "right" }),
+            )}
+            {toolbarButton("Inserir link", Link, () => {
+              const url = window.prompt("Cole o endereco do link:");
+              if (url) {
+                editor.tf.insertText(url);
+              }
+            })}
+            <label
+              aria-label="Anexar imagem"
+              title="Anexar imagem"
+              className="grid size-8 shrink-0 cursor-pointer place-items-center rounded-md text-blue-100 transition hover:bg-white/10 hover:text-white"
+            >
+              <ImagePlus
+                className={`size-4 ${uploadingImage ? "animate-pulse" : ""}`}
+              />
+              <input
+                type="file"
+                accept="image/png,image/jpeg,image/webp"
+                className="sr-only"
+                disabled={uploadingImage}
+                onChange={attachImage}
+              />
+            </label>
+            <label
+              aria-label="Anexar documento"
+              title="Anexar documento"
+              className="grid size-8 shrink-0 cursor-pointer place-items-center rounded-md text-blue-100 transition hover:bg-white/10 hover:text-white"
+            >
+              <Paperclip
+                className={`size-4 ${uploadingDocument ? "animate-pulse" : ""}`}
+              />
+              <input
+                type="file"
+                accept=".pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.txt,.csv,.md,application/pdf,application/msword,application/vnd.openxmlformats-officedocument.wordprocessingml.document,application/vnd.ms-excel,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.ms-powerpoint,application/vnd.openxmlformats-officedocument.presentationml.presentation,text/plain,text/csv,text/markdown,text/x-markdown"
+                className="sr-only"
+                disabled={uploadingDocument}
+                onChange={attachDocument}
+              />
+            </label>
+          </div>
+          <PlateContainer className="h-full min-h-16">
+            <PlateContent
+              placeholder={placeholder}
+              autoFocus={autoFocus}
+              className="min-h-16 px-3 py-2 text-base text-white outline-none"
+            />
+          </PlateContainer>
+        </div>
+      </Plate>
+    </TaskEditorErrorBoundary>
+  );
 }
 
 export function TasksPanel({ userId }: TasksPanelProps) {
@@ -134,7 +806,9 @@ export function TasksPanel({ userId }: TasksPanelProps) {
     }
 
     setTasks((previous) =>
-      previous.map((task) => (task.id === id ? { ...task, text: title } : task)),
+      previous.map((task) =>
+        task.id === id ? { ...task, text: title } : task,
+      ),
     );
     setEditingId(null);
     toast("Tarefa atualizada", {
@@ -177,9 +851,10 @@ export function TasksPanel({ userId }: TasksPanelProps) {
         <label className="text-lg font-bold text-white">
           Digite o nome da sua tarefa:
         </label>
-        <Input
+        <TaskTextEditor
+          userId={userId}
           value={taskText}
-          onChange={(event) => setTaskText(event.target.value)}
+          onChange={setTaskText}
           placeholder="Ler, Estudar, Tomar remédios..."
           className="border-blue-800 bg-transparent text-white placeholder:text-blue-300/50"
         />
@@ -246,10 +921,13 @@ export function TasksPanel({ userId }: TasksPanelProps) {
             >
               {editingId === task.id ? (
                 <div className="mr-2 flex flex-1 gap-2">
-                  <Input
+                  <TaskTextEditor
+                    key={task.id}
+                    userId={userId}
                     value={editText}
-                    onChange={(event) => setEditText(event.target.value)}
-                    className="h-8 border-white/20 bg-blue-900"
+                    onChange={setEditText}
+                    placeholder="Digite o novo texto da tarefa"
+                    className="border-white/20 bg-blue-900"
                     autoFocus
                   />
                   <Button size="sm" onClick={() => saveEdit(task.id)}>
@@ -257,15 +935,15 @@ export function TasksPanel({ userId }: TasksPanelProps) {
                   </Button>
                 </div>
               ) : (
-                <span
-                  className={`flex-1 ${task.completed ? "text-white/50 line-through" : ""}`}
+                <div
+                  className={`flex min-w-0 flex-1 ${task.completed ? "text-white/50" : ""}`}
                   onDoubleClick={() => {
                     setEditingId(task.id);
                     setEditText(task.text);
                   }}
                 >
-                  {task.text}
-                </span>
+                  <TaskContent text={task.text} completed={task.completed} />
+                </div>
               )}
 
               <div className="flex gap-2">
