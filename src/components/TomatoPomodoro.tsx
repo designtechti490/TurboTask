@@ -95,11 +95,20 @@ export function TomatoPomodoro({
   splitSlices = true,
   completedCycles = 0,
 }: TomatoPomodoroProps) {
-  void secondsLeft;
-  void totalSeconds;
+  const clampedTotal = Math.max(totalSeconds, 1);
+  const focusSecondsElapsed = Math.min(
+    Math.max(clampedTotal - secondsLeft, 0),
+    clampedTotal,
+  );
+  const activeCycleProgress =
+    mode === "focus" ? focusSecondsElapsed / clampedTotal : 0;
 
-  const quarterRemaining = (index: number) =>
-    index >= completedCycles ? 1 : 0;
+  const quarterRemaining = (index: number) => {
+    if (index < completedCycles) return 0;
+    if (index > completedCycles) return 1;
+
+    return mode === "focus" ? 1 - activeCycleProgress : 1;
+  };
 
   return (
     <div className="relative flex flex-col items-center gap-2">
