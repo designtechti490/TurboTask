@@ -2,8 +2,9 @@ import {
   Component,
   useEffect,
   useState,
+  useRef,
   type ChangeEvent,
-  type DragEvent,
+  type PointerEvent as ReactPointerEvent,
   type ErrorInfo,
   type ReactNode,
 } from "react";
@@ -923,6 +924,7 @@ export function TasksPanel({ userId, workspaceId }: TasksPanelProps) {
   const [editText, setEditText] = useState("");
   const [filter, setFilter] = useState<TaskFilter>("todas");
   const [draggedId, setDraggedId] = useState<string | null>(null);
+  const draggedTaskIdRef = useRef<string | null>(null);
 
   useEffect(() => {
     const fetchTasks = async () => {
@@ -1200,19 +1202,11 @@ export function TasksPanel({ userId, workspaceId }: TasksPanelProps) {
           {visibleTasks.map((task) => (
             <motion.div
               key={task.id}
+              data-task-id={task.id}
               initial={{ opacity: 0, x: -20 }}
               animate={{ opacity: 1, x: 0 }}
               exit={{ opacity: 0, x: 20 }}
               layout
-              onDragOver={(event) => {
-                event.preventDefault();
-                if (draggedId) moveTask(draggedId, task.id);
-              }}
-              onDrop={(event) => {
-                event.preventDefault();
-                void persistTaskOrder(tasks);
-                setDraggedId(null);
-              }}
               className={`group flex items-center justify-between rounded-xl border p-4 backdrop-blur-md transition-colors ${
                 draggedId === task.id
                   ? "border-blue-300/70 bg-blue-500/20"
@@ -1221,19 +1215,44 @@ export function TasksPanel({ userId, workspaceId }: TasksPanelProps) {
             >
               <button
                 type="button"
-                draggable
-                onDragStart={(event: DragEvent<HTMLButtonElement>) => {
-                  event.dataTransfer.effectAllowed = "move";
-                  event.dataTransfer.setData("text/plain", task.id);
+                onPointerDown={(event: ReactPointerEvent<HTMLButtonElement>) => {
+                  event.preventDefault();
+                  event.currentTarget.setPointerCapture(event.pointerId);
+                  draggedTaskIdRef.current = task.id;
                   setDraggedId(task.id);
                 }}
-                onDragEnd={() => {
-                  void persistTaskOrder(tasks);
+                onPointerMove={(event: ReactPointerEvent<HTMLButtonElement>) => {
+                  if (!draggedTaskIdRef.current) return;
+                  const target = document
+                    .elementFromPoint(event.clientX, event.clientY)
+                    ?.closest<HTMLElement>("[data-task-id]");
+                  const targetId = target?.dataset.taskId;
+                  if (targetId) {
+                    moveTask(draggedTaskIdRef.current, targetId);
+                  }
+                }}
+                onPointerUp={(event: ReactPointerEvent<HTMLButtonElement>) => {
+                  if (event.currentTarget.hasPointerCapture(event.pointerId)) {
+                    event.currentTarget.releasePointerCapture(event.pointerId);
+                  }
+                  draggedTaskIdRef.current = null;
                   setDraggedId(null);
+                  setTasks((current) => {
+                    void persistTaskOrder(current);
+                    return current;
+                  });
+                }}
+                onPointerCancel={() => {
+                  draggedTaskIdRef.current = null;
+                  setDraggedId(null);
+                  setTasks((current) => {
+                    void persistTaskOrder(current);
+                    return current;
+                  });
                 }}
                 aria-label={`Reordenar ${task.text}`}
                 title="Arrastar para alterar a prioridade"
-                className="mr-3 inline-flex size-9 shrink-0 cursor-grab items-center justify-center rounded-lg text-white/50 transition hover:bg-white/10 hover:text-white active:cursor-grabbing"
+                className="mr-3 inline-flex size-11 shrink-0 touch-none cursor-grab select-none items-center justify-center rounded-lg text-white/50 transition hover:bg-white/10 hover:text-white active:cursor-grabbing"
               >
                 <GripVertical className="size-5" />
               </button>

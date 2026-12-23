@@ -317,32 +317,39 @@ export function AppShell({
   return (
     <main className="flex min-h-screen bg-linear-to-br from-blue-600 via-indigo-600 to-purple-600 text-white">
       <aside
-        className={`fixed inset-y-0 left-0 z-40 flex flex-col border-r border-white/10 bg-slate-950/35 py-5 backdrop-blur-xl transition-[width] duration-200 ${
+        className={`fixed inset-y-0 left-0 z-40 flex flex-col overflow-hidden border-r border-white/10 bg-slate-950/35 py-5 backdrop-blur-xl transition-[width] duration-200 ${
           sidebarCollapsed ? "w-20 px-2" : "w-72 px-4"
         }`}
       >
-        <button
-          type="button"
-          onClick={() => setSidebarCollapsed((collapsed) => !collapsed)}
-          className="mb-3 grid size-9 place-items-center self-end rounded-lg text-white/70 transition hover:bg-white/10 hover:text-white"
-          aria-label={sidebarCollapsed ? "Expandir menu lateral" : "Minimizar menu lateral"}
-          title={sidebarCollapsed ? "Expandir menu" : "Minimizar menu"}
-        >
-          <Menu className="size-5" />
-        </button>
-        <button
-          type="button"
-          onClick={() => setActiveTab("tasks")}
-          className={`mb-5 flex items-center gap-2 text-left ${
-            sidebarCollapsed ? "justify-center" : "px-2"
+        <div
+          className={`mb-5 flex min-h-10 items-center gap-2 ${
+            sidebarCollapsed ? "justify-center" : ""
           }`}
         >
-          <span className="text-2xl">✅</span>
+          <button
+            type="button"
+            onClick={() => setSidebarCollapsed((collapsed) => !collapsed)}
+            className="grid size-9 shrink-0 place-items-center rounded-lg text-white/70 transition hover:bg-white/10 hover:text-white"
+            aria-label={sidebarCollapsed ? "Expandir menu lateral" : "Minimizar menu lateral"}
+            title={sidebarCollapsed ? "Expandir menu" : "Minimizar menu"}
+          >
+            <Menu className="size-5" />
+          </button>
           {!sidebarCollapsed && (
-            <span className="text-xl font-black italic tracking-tight">TurboTask</span>
+            <button
+              type="button"
+              onClick={() => setActiveTab("tasks")}
+              className="flex min-w-0 items-center gap-2 px-1 text-left"
+            >
+              <span className="text-2xl">✅</span>
+              <span className="truncate text-xl font-black italic tracking-tight">
+                TurboTask
+              </span>
+            </button>
           )}
-        </button>
+        </div>
 
+        <div className="min-h-0 flex-1 overflow-y-auto pr-1">
         <div className="relative">
           <button
             type="button"
@@ -440,8 +447,9 @@ export function AppShell({
             </button>
           </div>
         )}
+        </div>
 
-        <div className="relative mt-auto">
+        <div className="relative mt-3 shrink-0">
           {accountMenuOpen && !sidebarCollapsed && (
             <div className="absolute bottom-[calc(100%+8px)] left-0 right-0 z-50 rounded-xl border border-white/10 bg-slate-950 p-1.5 shadow-2xl">
               <button
