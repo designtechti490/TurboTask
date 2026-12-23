@@ -3,6 +3,7 @@ import {
   useEffect,
   useState,
   type ChangeEvent,
+  type DragEvent,
   type ErrorInfo,
   type ReactNode,
 } from "react";
@@ -17,6 +18,7 @@ import {
   ExternalLink,
   FileText,
   Download,
+  GripVertical,
   Heading1,
   Italic,
   ImagePlus,
@@ -706,6 +708,7 @@ export function TasksPanel({ userId }: TasksPanelProps) {
   const [editingId, setEditingId] = useState<string | null>(null);
   const [editText, setEditText] = useState("");
   const [filter, setFilter] = useState<TaskFilter>("todas");
+  const [draggedId, setDraggedId] = useState<string | null>(null);
 
   useEffect(() => {
     const fetchTasks = async () => {
@@ -713,6 +716,7 @@ export function TasksPanel({ userId }: TasksPanelProps) {
         .from("tasks")
         .select("*")
         .eq("user_id", userId)
+        .order("sort_order", { ascending: true })
         .order("created_at", { ascending: false });
 
       if (error) {
@@ -728,6 +732,7 @@ export function TasksPanel({ userId }: TasksPanelProps) {
           id: task.id,
           text: task.title,
           completed: task.is_completed,
+          sortOrder: task.sort_order ?? 0,
         })),
       );
     };
@@ -735,13 +740,58 @@ export function TasksPanel({ userId }: TasksPanelProps) {
     fetchTasks();
   }, [userId]);
 
+  const persistTaskOrder = async (orderedTasks: Task[]) => {
+    const updates = orderedTasks.map((task, index) =>
+      supabase
+        .from("tasks")
+        .update({ sort_order: index })
+        .eq("id", task.id)
+        .eq("user_id", userId),
+    );
+
+    const results = await Promise.all(updates);
+    const failedUpdate = results.find((result) => result.error);
+
+    if (failedUpdate?.error) {
+      toast("Erro ao salvar a prioridade", {
+        description: failedUpdate.error.message,
+        style: { background: "#7f1d1d", color: "white" },
+      });
+    }
+  };
+
+  const moveTask = (sourceId: string, targetId: string) => {
+    if (sourceId === targetId) return;
+
+    setTasks((previous) => {
+      const sourceIndex = previous.findIndex((task) => task.id === sourceId);
+      const targetIndex = previous.findIndex((task) => task.id === targetId);
+      if (sourceIndex < 0 || targetIndex < 0) return previous;
+
+      const reordered = [...previous];
+      const [movedTask] = reordered.splice(sourceIndex, 1);
+      reordered.splice(targetIndex, 0, movedTask);
+      return reordered.map((task, index) => ({
+        ...task,
+        sortOrder: index,
+      }));
+    });
+  };
+
   const addTask = async () => {
     const title = taskText.trim();
     if (!title) return;
 
     const { data, error } = await supabase
       .from("tasks")
-      .insert([{ user_id: userId, title, is_completed: false }])
+      .insert([
+        {
+          user_id: userId,
+          title,
+          is_completed: false,
+          sort_order: 0,
+        },
+      ])
       .select()
       .single();
 
@@ -753,10 +803,20 @@ export function TasksPanel({ userId }: TasksPanelProps) {
       return;
     }
 
-    setTasks((previous) => [
-      { id: data.id, text: data.title, completed: data.is_completed },
-      ...previous,
-    ]);
+    const normalizedTasks = [
+      {
+        id: data.id,
+        text: data.title,
+        completed: data.is_completed,
+        sortOrder: 0,
+      },
+      ...tasks.map((task, index) => ({
+        ...task,
+        sortOrder: index + 1,
+      })),
+    ];
+    setTasks(normalizedTasks);
+    void persistTaskOrder(normalizedTasks);
     setTaskText("");
     toast("Tarefa criada", {
       description: "Sua tarefa foi adicionada à lista.",
@@ -917,8 +977,40 @@ export function TasksPanel({ userId }: TasksPanelProps) {
               animate={{ opacity: 1, x: 0 }}
               exit={{ opacity: 0, x: 20 }}
               layout
-              className="group flex items-center justify-between rounded-xl border border-white/20 bg-white/10 p-4 backdrop-blur-md"
+              onDragOver={(event) => {
+                event.preventDefault();
+                if (draggedId) moveTask(draggedId, task.id);
+              }}
+              onDrop={(event) => {
+                event.preventDefault();
+                void persistTaskOrder(tasks);
+                setDraggedId(null);
+              }}
+              className={`group flex items-center justify-between rounded-xl border p-4 backdrop-blur-md transition-colors ${
+                draggedId === task.id
+                  ? "border-blue-300/70 bg-blue-500/20"
+                  : "border-white/20 bg-white/10"
+              }`}
             >
+              <button
+                type="button"
+                draggable
+                onDragStart={(event: DragEvent<HTMLButtonElement>) => {
+                  event.dataTransfer.effectAllowed = "move";
+                  event.dataTransfer.setData("text/plain", task.id);
+                  setDraggedId(task.id);
+                }}
+                onDragEnd={() => {
+                  void persistTaskOrder(tasks);
+                  setDraggedId(null);
+                }}
+                aria-label={`Reordenar ${task.text}`}
+                title="Arrastar para alterar a prioridade"
+                className="mr-3 inline-flex size-9 shrink-0 cursor-grab items-center justify-center rounded-lg text-white/50 transition hover:bg-white/10 hover:text-white active:cursor-grabbing"
+              >
+                <GripVertical className="size-5" />
+              </button>
+
               {editingId === task.id ? (
                 <div className="mr-2 flex flex-1 gap-2">
                   <TaskTextEditor
