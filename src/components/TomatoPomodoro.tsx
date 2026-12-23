@@ -73,6 +73,8 @@ interface TomatoPomodoroProps {
   breakLeavesCount: number;
   /** Separa levemente as 4 metades/fatias quando em foco */
   splitSlices?: boolean;
+  /** Quantidade de fatias consumidas em ciclos de 25 minutos concluídos */
+  completedCycles?: number;
 }
 
 const QUARTER_OFFSETS = [
@@ -91,20 +93,13 @@ export function TomatoPomodoro({
   mode,
   breakLeavesCount,
   splitSlices = true,
+  completedCycles = 0,
 }: TomatoPomodoroProps) {
-  const clampedTotal = Math.max(totalSeconds, 1);
-  const progress = Math.min(
-    Math.max((clampedTotal - secondsLeft) / clampedTotal, 0),
-    1,
-  );
+  void secondsLeft;
+  void totalSeconds;
 
-  const quarterRemaining = (index: number) => {
-    const start = index * 0.25;
-    const end = (index + 1) * 0.25;
-    if (progress <= start) return 1;
-    if (progress >= end) return 0;
-    return 1 - (progress - start) / 0.25;
-  };
+  const quarterRemaining = (index: number) =>
+    index >= completedCycles ? 1 : 0;
 
   return (
     <div className="relative flex flex-col items-center gap-2">
@@ -239,7 +234,7 @@ export function TomatoPomodoro({
 
       <span className="text-xs font-medium text-slate-400">
         {mode === "focus"
-          ? `Foco: ${Math.round(progress * 100)}% do ciclo`
+          ? `Foco: ${completedCycles}/4 ciclos concluídos`
           : `Pausas: ${breakLeavesCount}/5`}
       </span>
     </div>

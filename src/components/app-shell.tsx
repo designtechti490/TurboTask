@@ -96,10 +96,14 @@ export function AppShell({
   const [pomodoroMode, setPomodoroMode] = useState<"focus" | "break">(
     "focus",
   );
+  const FOCUS_SECONDS = 25 * 60;
+  const SHORT_BREAK_SECONDS = 5 * 60;
+  const LONG_BREAK_SECONDS = 10 * 60;
   const [pomodoroRunning, setPomodoroRunning] = useState(false);
   const [pomodoroSecondsLeft, setPomodoroSecondsLeft] = useState(25 * 60);
   const [pomodoroTotalSeconds, setPomodoroTotalSeconds] = useState(25 * 60);
   const [breakLeavesCount, setBreakLeavesCount] = useState(0);
+  const [completedCycles, setCompletedCycles] = useState(0);
 
   const activeWorkspace =
     workspaces.find((workspace) => workspace.id === workspaceId) ?? null;
@@ -159,26 +163,53 @@ export function AppShell({
         playPomodoroAlarm();
 
         if (pomodoroMode === "focus") {
+          setCompletedCycles((count) => Math.min(count + 1, 4));
           setPomodoroMode("break");
-          setPomodoroTotalSeconds(5 * 60);
-          return 5 * 60;
+          const isLongBreak = breakLeavesCount >= 4;
+          const breakSeconds = isLongBreak
+            ? LONG_BREAK_SECONDS
+            : SHORT_BREAK_SECONDS;
+          setPomodoroTotalSeconds(breakSeconds);
+          toast(
+            isLongBreak ? "Pausa longa iniciada" : "Hora da pausa",
+            {
+              description: isLongBreak
+                ? "Descanse por 10 minutos."
+                : "Descanse por 5 minutos.",
+            },
+          );
+          return breakSeconds;
         }
 
-        setBreakLeavesCount((count) => Math.min(count + 1, 5));
+        if (breakLeavesCount >= 4) {
+          setBreakLeavesCount(0);
+          setCompletedCycles(0);
+        } else {
+          setBreakLeavesCount((count) => Math.min(count + 1, 5));
+        }
         setPomodoroMode("focus");
-        setPomodoroTotalSeconds(25 * 60);
-        return 25 * 60;
+        setPomodoroTotalSeconds(FOCUS_SECONDS);
+        toast("Pausa concluída", {
+          description: "Seu próximo ciclo de foco está pronto.",
+        });
+        return FOCUS_SECONDS;
       });
     }, 1000);
 
     return () => window.clearInterval(timer);
-  }, [pomodoroMode, pomodoroRunning]);
+  }, [
+    breakLeavesCount,
+    pomodoroMode,
+    pomodoroRunning,
+  ]);
 
   const resetPomodoro = () => {
     setPomodoroRunning(false);
     setPomodoroMode("focus");
-    setPomodoroTotalSeconds(25 * 60);
-    setPomodoroSecondsLeft(25 * 60);
+    setPomodoroTotalSeconds(FOCUS_SECONDS);
+    setPomodoroSecondsLeft(FOCUS_SECONDS);
+    setCompletedCycles(0);
+    setBreakLeavesCount(0);
   };
 
   useEffect(() => {
@@ -557,12 +588,20 @@ export function AppShell({
                 <Timer className="size-3.5" />
                 {pomodoroMode === "focus" ? "Modo foco" : "Modo pausa"}
               </div>
+              {pomodoroMode === "break" && (
+                <span className="mb-1 text-xs text-white/55">
+                  {pomodoroTotalSeconds === LONG_BREAK_SECONDS
+                    ? "Pausa longa · 10 minutos"
+                    : "Pausa curta · 5 minutos"}
+                </span>
+              )}
 
               <TomatoPomodoro
                 secondsLeft={pomodoroSecondsLeft}
                 totalSeconds={pomodoroTotalSeconds}
                 mode={pomodoroMode}
                 breakLeavesCount={breakLeavesCount}
+                completedCycles={completedCycles}
               />
 
               <div className="mt-3 text-center">
@@ -614,7 +653,10 @@ export function AppShell({
               {breakLeavesCount === 5 && (
                 <button
                   type="button"
-                  onClick={() => setBreakLeavesCount(0)}
+                  onClick={() => {
+                    setBreakLeavesCount(0);
+                    setCompletedCycles(0);
+                  }}
                   className="mt-5 text-xs font-semibold text-green-300 hover:text-green-200"
                 >
                   Reiniciar folhas de pausa
