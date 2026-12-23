@@ -7,7 +7,11 @@ import {
   LogOut,
   Menu,
   Plus,
+  Pause,
+  Play,
+  RotateCcw,
   ShieldCheck,
+  Timer,
   UserRound,
   Users,
   X,
@@ -15,12 +19,18 @@ import {
 import { toast } from "sonner";
 import { Input } from "@/components/ui/input";
 import { supabase } from "@/lib/supabase";
+import {
+  TomatoPomodoro,
+  playPomodoroAlarm,
+  playPomodoroTick,
+  primePomodoroAudio,
+} from "@/components/TomatoPomodoro";
 
 interface AppShellProps {
   userId: string;
   email: string;
   avatarUrl: string | null;
-  initialTab?: "tasks" | "tickets" | "account" | "admin";
+  initialTab?: "tasks" | "tickets" | "pomodoro" | "account" | "admin";
   initialAccountTarget?: "profile" | "settings" | "integrations";
   onSignOut: () => void;
   tasks: (workspaceId: string | null) => ReactNode;
@@ -46,7 +56,12 @@ interface WorkspaceMember {
   created_at: string;
 }
 
-type ActiveTab = "tasks" | "tickets" | "account" | "admin";
+type ActiveTab =
+  | "tasks"
+  | "tickets"
+  | "pomodoro"
+  | "account"
+  | "admin";
 
 export function AppShell({
   userId,
@@ -78,6 +93,13 @@ export function AppShell({
   const [inviteEmail, setInviteEmail] = useState("");
   const [inviteRole, setInviteRole] = useState<"admin" | "member">("member");
   const [savingInvite, setSavingInvite] = useState(false);
+  const [pomodoroMode, setPomodoroMode] = useState<"focus" | "break">(
+    "focus",
+  );
+  const [pomodoroRunning, setPomodoroRunning] = useState(false);
+  const [pomodoroSecondsLeft, setPomodoroSecondsLeft] = useState(25 * 60);
+  const [pomodoroTotalSeconds, setPomodoroTotalSeconds] = useState(25 * 60);
+  const [breakLeavesCount, setBreakLeavesCount] = useState(0);
 
   const activeWorkspace =
     workspaces.find((workspace) => workspace.id === workspaceId) ?? null;
@@ -90,6 +112,11 @@ export function AppShell({
     !!activeWorkspace &&
     (activeWorkspace.owner_id === userId ||
       currentMember?.role === "admin");
+  const pomodoroTime = `${Math.floor(pomodoroSecondsLeft / 60)
+    .toString()
+    .padStart(2, "0")}:${(pomodoroSecondsLeft % 60)
+    .toString()
+    .padStart(2, "0")}`;
 
   useEffect(() => {
     const fetchWorkspaces = async () => {
@@ -120,10 +147,42 @@ export function AppShell({
   }, []);
 
   useEffect(() => {
-    if (!workspaceId) {
-      setMembers([]);
-      return;
-    }
+    if (!pomodoroRunning) return;
+
+    const timer = window.setInterval(() => {
+      playPomodoroTick();
+      setPomodoroSecondsLeft((seconds) => {
+        if (seconds > 1) return seconds - 1;
+
+        window.clearInterval(timer);
+        setPomodoroRunning(false);
+        playPomodoroAlarm();
+
+        if (pomodoroMode === "focus") {
+          setPomodoroMode("break");
+          setPomodoroTotalSeconds(5 * 60);
+          return 5 * 60;
+        }
+
+        setBreakLeavesCount((count) => Math.min(count + 1, 5));
+        setPomodoroMode("focus");
+        setPomodoroTotalSeconds(25 * 60);
+        return 25 * 60;
+      });
+    }, 1000);
+
+    return () => window.clearInterval(timer);
+  }, [pomodoroMode, pomodoroRunning]);
+
+  const resetPomodoro = () => {
+    setPomodoroRunning(false);
+    setPomodoroMode("focus");
+    setPomodoroTotalSeconds(25 * 60);
+    setPomodoroSecondsLeft(25 * 60);
+  };
+
+  useEffect(() => {
+    if (!workspaceId) return;
 
     const fetchMembers = async () => {
       const { data, error } = await supabase
@@ -442,7 +501,7 @@ export function AppShell({
       >
         <div className="mx-auto max-w-5xl">
           {activeTab !== "admin" && (
-            <div className="mx-auto mb-6 grid max-w-3xl grid-cols-2 rounded-xl bg-blue-950/50 p-1">
+            <div className="mx-auto mb-6 grid max-w-3xl grid-cols-3 rounded-xl bg-blue-950/50 p-1">
               <button
                 type="button"
                 onClick={() => setActiveTab("tasks")}
@@ -467,11 +526,94 @@ export function AppShell({
                 <Inbox className="size-4" />
                 Chamados
               </button>
+              <button
+                type="button"
+                onClick={() => setActiveTab("pomodoro")}
+                className={`flex items-center justify-center gap-2 rounded-lg py-2 text-sm font-bold transition ${
+                  activeTab === "pomodoro"
+                    ? "bg-white text-blue-950 shadow"
+                    : "text-white/70 hover:text-white"
+                }`}
+              >
+                <Timer className="size-4" />
+                Pomodoro
+              </button>
             </div>
           )}
           {activeTab === "tasks" && tasks(workspaceId)}
           {activeTab === "tickets" &&
             tickets(workspaceId, canManageWorkspace)}
+          {activeTab === "pomodoro" && (
+            <div className="mx-auto mt-4 flex w-full max-w-xl flex-col items-center rounded-3xl border border-white/10 bg-slate-950/35 p-6 shadow-2xl backdrop-blur-xl sm:p-8">
+              <div className="mb-2 flex items-center gap-2 rounded-full bg-white/10 px-3 py-1 text-xs font-bold uppercase tracking-wider text-white/70">
+                <Timer className="size-3.5" />
+                {pomodoroMode === "focus" ? "Modo foco" : "Modo pausa"}
+              </div>
+
+              <TomatoPomodoro
+                secondsLeft={pomodoroSecondsLeft}
+                totalSeconds={pomodoroTotalSeconds}
+                mode={pomodoroMode}
+                breakLeavesCount={breakLeavesCount}
+              />
+
+              <div className="mt-3 text-center">
+                <p className="font-mono text-6xl font-black tracking-tight sm:text-7xl">
+                  {pomodoroTime}
+                </p>
+                <p className="mt-2 text-sm text-white/60">
+                  {pomodoroMode === "focus"
+                    ? "Concentre-se em uma tarefa por vez."
+                    : "Descanse antes do próximo ciclo."}
+                </p>
+              </div>
+
+              <div className="mt-6 flex items-center gap-3">
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (!pomodoroRunning) {
+                      primePomodoroAudio();
+                      playPomodoroTick();
+                    }
+                    setPomodoroRunning((running) => !running);
+                  }}
+                  className="inline-flex h-11 items-center gap-2 rounded-xl bg-white px-5 font-bold text-blue-950 shadow-lg transition hover:bg-blue-100"
+                >
+                  {pomodoroRunning ? (
+                    <>
+                      <Pause className="size-5" />
+                      Pausar
+                    </>
+                  ) : (
+                    <>
+                      <Play className="size-5" />
+                      Iniciar
+                    </>
+                  )}
+                </button>
+                <button
+                  type="button"
+                  onClick={resetPomodoro}
+                  className="inline-flex size-11 items-center justify-center rounded-xl border border-white/15 bg-white/10 text-white transition hover:bg-white/20"
+                  aria-label="Reiniciar Pomodoro"
+                  title="Reiniciar"
+                >
+                  <RotateCcw className="size-5" />
+                </button>
+              </div>
+
+              {breakLeavesCount === 5 && (
+                <button
+                  type="button"
+                  onClick={() => setBreakLeavesCount(0)}
+                  className="mt-5 text-xs font-semibold text-green-300 hover:text-green-200"
+                >
+                  Reiniciar folhas de pausa
+                </button>
+              )}
+            </div>
+          )}
           {activeTab === "account" && account(accountTarget)}
           {activeTab === "admin" && activeWorkspace && canManageWorkspace && (
             <div className="mx-auto mt-8 w-full max-w-3xl space-y-6">
