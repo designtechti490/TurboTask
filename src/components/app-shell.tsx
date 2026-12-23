@@ -1,110 +1,594 @@
-import { useState, type ReactNode } from "react";
-import { Inbox, ListChecks, UserRound } from "lucide-react";
-import { Button } from "@/components/ui/button";
+import { useEffect, useState, type ReactNode } from "react";
 import {
-  Tabs,
-  TabsContent,
-  TabsList,
-  TabsTrigger,
-} from "@/components/ui/tabs";
+  Building2,
+  ChevronDown,
+  Inbox,
+  ListChecks,
+  LogOut,
+  Menu,
+  Plus,
+  ShieldCheck,
+  UserRound,
+  Users,
+  X,
+} from "lucide-react";
+import { toast } from "sonner";
+import { Input } from "@/components/ui/input";
+import { supabase } from "@/lib/supabase";
 
 interface AppShellProps {
+  userId: string;
   email: string;
   avatarUrl: string | null;
-  initialTab?: "tasks" | "tickets" | "account";
+  initialTab?: "tasks" | "tickets" | "account" | "admin";
+  initialAccountTarget?: "profile" | "settings" | "integrations";
   onSignOut: () => void;
-  tasks: ReactNode;
-  tickets: ReactNode;
-  account: ReactNode;
+  tasks: (workspaceId: string | null) => ReactNode;
+  tickets: (
+    workspaceId: string | null,
+    canManageWorkspace: boolean,
+  ) => ReactNode;
+  account: (target?: "profile" | "settings" | "integrations") => ReactNode;
 }
 
+interface Workspace {
+  id: string;
+  name: string;
+  owner_id: string;
+}
+
+interface WorkspaceMember {
+  id: string;
+  user_id: string | null;
+  email: string;
+  role: "owner" | "admin" | "member";
+  status: "active" | "invited";
+  created_at: string;
+}
+
+type ActiveTab = "tasks" | "tickets" | "account" | "admin";
+
 export function AppShell({
+  userId,
   email,
   avatarUrl,
   initialTab = "tasks",
+  initialAccountTarget,
   onSignOut,
   tasks,
   tickets,
   account,
 }: AppShellProps) {
-  const [activeTab, setActiveTab] = useState<
-    "tasks" | "tickets" | "account"
-  >(initialTab);
+  const [activeTab, setActiveTab] = useState<ActiveTab>(initialTab);
+  const [accountTarget, setAccountTarget] =
+    useState<"profile" | "settings" | "integrations" | undefined>(
+      initialAccountTarget,
+    );
+  const [workspaces, setWorkspaces] = useState<Workspace[]>([]);
+  const [workspaceId, setWorkspaceId] = useState<string | null>(null);
+  const [workspaceMenuOpen, setWorkspaceMenuOpen] = useState(false);
+  const [accountMenuOpen, setAccountMenuOpen] = useState(false);
+  const [sidebarCollapsed, setSidebarCollapsed] = useState(
+    () => typeof window !== "undefined" && window.innerWidth < 768,
+  );
+  const [createOpen, setCreateOpen] = useState(false);
+  const [newWorkspaceName, setNewWorkspaceName] = useState("");
+  const [creatingWorkspace, setCreatingWorkspace] = useState(false);
+  const [members, setMembers] = useState<WorkspaceMember[]>([]);
+  const [inviteEmail, setInviteEmail] = useState("");
+  const [inviteRole, setInviteRole] = useState<"admin" | "member">("member");
+  const [savingInvite, setSavingInvite] = useState(false);
+
+  const activeWorkspace =
+    workspaces.find((workspace) => workspace.id === workspaceId) ?? null;
+  const currentMember = members.find(
+    (member) =>
+      member.user_id === userId ||
+      member.email.toLowerCase() === email.toLowerCase(),
+  );
+  const canManageWorkspace =
+    !!activeWorkspace &&
+    (activeWorkspace.owner_id === userId ||
+      currentMember?.role === "admin");
+
+  useEffect(() => {
+    const fetchWorkspaces = async () => {
+      const { data, error } = await supabase
+        .from("workspaces")
+        .select("id,name,owner_id")
+        .order("created_at", { ascending: true });
+
+      if (error) {
+        toast("Erro ao carregar workspaces", {
+          description: error.message,
+          style: { background: "#7f1d1d", color: "white" },
+        });
+        return;
+      }
+      setWorkspaces((data ?? []) as Workspace[]);
+    };
+
+    void fetchWorkspaces();
+  }, [userId]);
+
+  useEffect(() => {
+    const handleResize = () => {
+      if (window.innerWidth < 768) setSidebarCollapsed(true);
+    };
+    window.addEventListener("resize", handleResize);
+    return () => window.removeEventListener("resize", handleResize);
+  }, []);
+
+  useEffect(() => {
+    if (!workspaceId) {
+      setMembers([]);
+      return;
+    }
+
+    const fetchMembers = async () => {
+      const { data, error } = await supabase
+        .from("workspace_members")
+        .select("workspace_id,user_id,email,role,status,created_at")
+        .eq("workspace_id", workspaceId)
+        .order("created_at", { ascending: true });
+
+      if (error) {
+        toast("Erro ao carregar membros", {
+          description: error.message,
+          style: { background: "#7f1d1d", color: "white" },
+        });
+        return;
+      }
+
+      setMembers(
+        (data ?? []).map((member, index) => ({
+          id: `${member.workspace_id}-${member.email}-${index}`,
+          user_id: member.user_id,
+          email: member.email,
+          role: member.role,
+          status: member.status,
+          created_at: member.created_at,
+        })),
+      );
+    };
+
+    void fetchMembers();
+  }, [workspaceId]);
+
+  const openAccount = (
+    target: "profile" | "settings" | "integrations",
+  ) => {
+    setAccountTarget(target);
+    setActiveTab("account");
+    setAccountMenuOpen(false);
+  };
+
+  const createWorkspace = async () => {
+    const name = newWorkspaceName.trim();
+    if (!name) return;
+
+    setCreatingWorkspace(true);
+    const { data: workspace, error: workspaceError } = await supabase
+      .from("workspaces")
+      .insert([{ name, owner_id: userId }])
+      .select("id,name,owner_id")
+      .single();
+
+    if (workspaceError || !workspace) {
+      toast("Não foi possível criar o workspace", {
+        description: workspaceError?.message ?? "Tente novamente.",
+        style: { background: "#7f1d1d", color: "white" },
+      });
+      setCreatingWorkspace(false);
+      return;
+    }
+
+    const { error: memberError } = await supabase
+      .from("workspace_members")
+      .insert([
+        {
+          workspace_id: workspace.id,
+          user_id: userId,
+          email,
+          role: "owner",
+          status: "active",
+        },
+      ]);
+
+    if (memberError) {
+      toast("Workspace criado, mas o membro owner não foi registrado", {
+        description: memberError.message,
+        style: { background: "#7f1d1d", color: "white" },
+      });
+    }
+
+    setWorkspaces((previous) => [...previous, workspace as Workspace]);
+    setWorkspaceId(workspace.id);
+    setNewWorkspaceName("");
+    setCreateOpen(false);
+    setWorkspaceMenuOpen(false);
+    setCreatingWorkspace(false);
+    toast("Workspace criado", {
+      description: `${workspace.name} está pronto para uso.`,
+    });
+  };
+
+  const inviteMember = async () => {
+    if (!workspaceId) return;
+    const normalizedEmail = inviteEmail.trim().toLowerCase();
+    if (!normalizedEmail) return;
+
+    setSavingInvite(true);
+    const { error } = await supabase.from("workspace_members").insert([
+      {
+        workspace_id: workspaceId,
+        email: normalizedEmail,
+        role: inviteRole,
+        status: "active",
+      },
+    ]);
+
+    if (error) {
+      toast("Não foi possível convidar o membro", {
+        description: error.message,
+        style: { background: "#7f1d1d", color: "white" },
+      });
+      setSavingInvite(false);
+      return;
+    }
+
+    setMembers((previous) => [
+      ...previous,
+      {
+        id: `${workspaceId}-${normalizedEmail}`,
+        user_id: null,
+        email: normalizedEmail,
+        role: inviteRole,
+        status: "active",
+        created_at: new Date().toISOString(),
+      },
+    ]);
+    setInviteEmail("");
+    setSavingInvite(false);
+    toast("Convite registrado", {
+      description: `${normalizedEmail} foi adicionada à fila de membros.`,
+    });
+  };
 
   return (
-    <main className="flex min-h-screen flex-col bg-linear-to-r from-blue-500 to-purple-500 p-8 text-white">
-      <header
-        id="inicio"
-        className="mx-auto mb-8 flex w-full max-w-5xl flex-col items-center justify-between gap-4 sm:flex-row"
+    <main className="flex min-h-screen bg-linear-to-br from-blue-600 via-indigo-600 to-purple-600 text-white">
+      <aside
+        className={`fixed inset-y-0 left-0 z-40 flex flex-col border-r border-white/10 bg-slate-950/35 py-5 backdrop-blur-xl transition-[width] duration-200 ${
+          sidebarCollapsed ? "w-20 px-2" : "w-72 px-4"
+        }`}
       >
-        <h1 className="text-5xl font-bold italic tracking-tighter">
-          ✅ TurboTask
-        </h1>
-        <div className="flex items-center gap-3">
-          <span className="grid size-9 shrink-0 place-items-center overflow-hidden rounded-full border border-white/30 bg-blue-950/40 text-white">
-            {avatarUrl ? (
-              <img src={avatarUrl} alt="" className="size-full object-cover" />
-            ) : (
-              <UserRound aria-hidden="true" className="size-5" />
-            )}
-          </span>
-          <span className="max-w-56 truncate text-xs text-white/80">
-            {email}
-          </span>
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            className="border-white/40 bg-blue-950/30 text-white hover:bg-white/10 hover:text-white"
-            onClick={onSignOut}
-          >
-            Sair
-          </Button>
-        </div>
-      </header>
+        <button
+          type="button"
+          onClick={() => setSidebarCollapsed((collapsed) => !collapsed)}
+          className="mb-3 grid size-9 place-items-center self-end rounded-lg text-white/70 transition hover:bg-white/10 hover:text-white"
+          aria-label={sidebarCollapsed ? "Expandir menu lateral" : "Minimizar menu lateral"}
+          title={sidebarCollapsed ? "Expandir menu" : "Minimizar menu"}
+        >
+          <Menu className="size-5" />
+        </button>
+        <button
+          type="button"
+          onClick={() => setActiveTab("tasks")}
+          className={`mb-5 flex items-center gap-2 text-left ${
+            sidebarCollapsed ? "justify-center" : "px-2"
+          }`}
+        >
+          <span className="text-2xl">✅</span>
+          {!sidebarCollapsed && (
+            <span className="text-xl font-black italic tracking-tight">TurboTask</span>
+          )}
+        </button>
 
-      <Tabs
-        value={activeTab}
-        onValueChange={(value) => {
-          if (value === "tasks" || value === "tickets" || value === "account") {
-            setActiveTab(value);
-          }
-        }}
-        className="w-full flex-1"
+        <div className="relative">
+          <button
+            type="button"
+            onClick={() => setWorkspaceMenuOpen((open) => !open)}
+            className="flex w-full items-center gap-3 rounded-xl border border-white/10 bg-white/10 px-3 py-2.5 text-left transition hover:bg-white/15"
+            aria-expanded={workspaceMenuOpen}
+          >
+            <span className="grid size-9 shrink-0 place-items-center rounded-lg bg-white/10">
+              {activeWorkspace ? (
+                <Building2 className="size-5" />
+              ) : (
+                <UserRound className="size-5" />
+              )}
+            </span>
+            {!sidebarCollapsed && (
+              <>
+                <span className="min-w-0 flex-1">
+                  <span className="block truncate text-sm font-bold">
+                    {activeWorkspace?.name ?? "Pessoal"}
+                  </span>
+                  <span className="block text-[11px] text-white/55">
+                    {activeWorkspace ? "Workspace da empresa" : "Workspace pessoal"}
+                  </span>
+                </span>
+                <ChevronDown className="size-4 text-white/60" />
+              </>
+            )}
+          </button>
+
+          {workspaceMenuOpen && !sidebarCollapsed && (
+            <div className="absolute left-0 right-0 top-[calc(100%+8px)] z-50 overflow-hidden rounded-xl border border-white/10 bg-slate-950 p-1.5 shadow-2xl">
+              <button
+                type="button"
+                onClick={() => {
+                  setWorkspaceId(null);
+                  setWorkspaceMenuOpen(false);
+                  setActiveTab("tasks");
+                }}
+                className={`flex w-full items-center gap-2 rounded-lg px-3 py-2 text-sm ${
+                  !workspaceId ? "bg-white/10" : "hover:bg-white/5"
+                }`}
+              >
+                <UserRound className="size-4" />
+                Pessoal
+              </button>
+              {workspaces.map((workspace) => (
+                <button
+                  key={workspace.id}
+                  type="button"
+                  onClick={() => {
+                    setWorkspaceId(workspace.id);
+                    setWorkspaceMenuOpen(false);
+                    setActiveTab("tasks");
+                  }}
+                  className={`flex w-full items-center gap-2 rounded-lg px-3 py-2 text-sm ${
+                    workspaceId === workspace.id
+                      ? "bg-white/10"
+                      : "hover:bg-white/5"
+                  }`}
+                >
+                  <Building2 className="size-4" />
+                  <span className="truncate">{workspace.name}</span>
+                </button>
+              ))}
+              <button
+                type="button"
+                onClick={() => setCreateOpen(true)}
+                className="mt-1 flex w-full items-center gap-2 rounded-lg border-t border-white/10 px-3 py-2.5 text-sm font-semibold text-blue-200 hover:bg-white/5"
+              >
+                <Plus className="size-4" />
+                Criar workspace
+              </button>
+            </div>
+          )}
+        </div>
+
+        {activeWorkspace && canManageWorkspace && (
+          <div className="mt-4">
+            {!sidebarCollapsed && (
+              <p className="mb-2 px-3 text-[10px] font-bold uppercase tracking-wider text-white/45">
+                Administração
+              </p>
+            )}
+            <button
+              type="button"
+              onClick={() => setActiveTab("admin")}
+              className={`flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-semibold transition ${
+                activeTab === "admin"
+                  ? "bg-white text-blue-950"
+                  : "hover:bg-white/10"
+              }`}
+            >
+              <ShieldCheck className="size-5" />
+              {!sidebarCollapsed && "Painel administrativo"}
+            </button>
+          </div>
+        )}
+
+        <div className="relative mt-auto">
+          {accountMenuOpen && !sidebarCollapsed && (
+            <div className="absolute bottom-[calc(100%+8px)] left-0 right-0 z-50 rounded-xl border border-white/10 bg-slate-950 p-1.5 shadow-2xl">
+              <button
+                type="button"
+                onClick={() => openAccount("profile")}
+                className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-sm hover:bg-white/10"
+              >
+                <UserRound className="size-4" />
+                Configurações da conta
+              </button>
+              <button
+                type="button"
+                onClick={onSignOut}
+                className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-sm text-red-300 hover:bg-red-500/10"
+              >
+                <LogOut className="size-4" />
+                Sair
+              </button>
+            </div>
+          )}
+          <button
+            type="button"
+            onClick={() => {
+              if (sidebarCollapsed) {
+                openAccount("profile");
+              } else {
+                setAccountMenuOpen((open) => !open);
+              }
+            }}
+            className="flex w-full items-center gap-3 rounded-xl border border-white/10 bg-white/5 px-3 py-2.5 text-left transition hover:bg-white/10"
+            aria-expanded={accountMenuOpen}
+          >
+            <span className="grid size-9 shrink-0 place-items-center overflow-hidden rounded-full bg-blue-950/60">
+              {avatarUrl ? (
+                <img src={avatarUrl} alt="" className="size-full object-cover" />
+              ) : (
+                <UserRound className="size-5" />
+              )}
+            </span>
+            {!sidebarCollapsed && (
+              <>
+                <span className="min-w-0 flex-1">
+                  <span className="block truncate text-sm font-semibold">{email}</span>
+                  <span className="block text-[11px] text-white/55">Conta ativa</span>
+                </span>
+                <ChevronDown className="size-4 text-white/60" />
+              </>
+            )}
+          </button>
+        </div>
+      </aside>
+
+      <section
+        className={`min-w-0 flex-1 p-4 transition-[margin] duration-200 sm:p-6 ${
+          sidebarCollapsed ? "ml-20" : "ml-72"
+        }`}
       >
-        <TabsList className="mx-auto grid w-full max-w-3xl grid-cols-3 bg-blue-950/50">
-          <TabsTrigger value="tasks">
-            <ListChecks /> Tarefas
-          </TabsTrigger>
-          <TabsTrigger value="tickets">
-            <Inbox /> Chamados
-          </TabsTrigger>
-          <TabsTrigger value="account">
-            <UserRound /> Conta
-          </TabsTrigger>
-        </TabsList>
-        <TabsContent
-          value="tasks"
-          forceMount
-          className="data-[state=inactive]:hidden"
-        >
-          {tasks}
-        </TabsContent>
-        <TabsContent
-          value="tickets"
-          forceMount
-          className="data-[state=inactive]:hidden"
-        >
-          {tickets}
-        </TabsContent>
-        <TabsContent
-          value="account"
-          forceMount
-          className="data-[state=inactive]:hidden"
-        >
-          {account}
-        </TabsContent>
-      </Tabs>
+        <div className="mx-auto max-w-5xl">
+          {activeTab !== "admin" && (
+            <div className="mx-auto mb-6 grid max-w-3xl grid-cols-2 rounded-xl bg-blue-950/50 p-1">
+              <button
+                type="button"
+                onClick={() => setActiveTab("tasks")}
+                className={`flex items-center justify-center gap-2 rounded-lg py-2 text-sm font-bold transition ${
+                  activeTab === "tasks"
+                    ? "bg-white text-blue-950 shadow"
+                    : "text-white/70 hover:text-white"
+                }`}
+              >
+                <ListChecks className="size-4" />
+                Tarefas
+              </button>
+              <button
+                type="button"
+                onClick={() => setActiveTab("tickets")}
+                className={`flex items-center justify-center gap-2 rounded-lg py-2 text-sm font-bold transition ${
+                  activeTab === "tickets"
+                    ? "bg-white text-blue-950 shadow"
+                    : "text-white/70 hover:text-white"
+                }`}
+              >
+                <Inbox className="size-4" />
+                Chamados
+              </button>
+            </div>
+          )}
+          {activeTab === "tasks" && tasks(workspaceId)}
+          {activeTab === "tickets" &&
+            tickets(workspaceId, canManageWorkspace)}
+          {activeTab === "account" && account(accountTarget)}
+          {activeTab === "admin" && activeWorkspace && canManageWorkspace && (
+            <div className="mx-auto mt-8 w-full max-w-3xl space-y-6">
+              <div>
+                <h1 className="text-2xl font-bold">Painel administrativo</h1>
+                <p className="mt-1 text-sm text-white/70">
+                  Gerencie membros e permissões de {activeWorkspace.name}.
+                </p>
+              </div>
+              <div className="rounded-2xl border border-white/10 bg-blue-950/70 p-6">
+                <div className="mb-5 flex items-center gap-3">
+                  <span className="grid size-10 place-items-center rounded-xl bg-white/10">
+                    <Users className="size-5" />
+                  </span>
+                  <div>
+                    <h2 className="font-bold">Membros</h2>
+                    <p className="text-xs text-white/60">{members.length} membros</p>
+                  </div>
+                </div>
+                <div className="mb-5 grid gap-3 sm:grid-cols-[1fr_140px_auto]">
+                  <Input
+                    type="email"
+                    value={inviteEmail}
+                    onChange={(event) => setInviteEmail(event.target.value)}
+                    placeholder="email@empresa.com"
+                    className="border-white/20 bg-white/5 text-white"
+                  />
+                  <select
+                    value={inviteRole}
+                    onChange={(event) =>
+                      setInviteRole(event.target.value as "admin" | "member")
+                    }
+                    className="h-9 rounded-md border border-white/20 bg-blue-950 px-3 text-sm"
+                  >
+                    <option value="member">Membro</option>
+                    <option value="admin">Admin</option>
+                  </select>
+                  <button
+                    type="button"
+                    onClick={() => void inviteMember()}
+                    disabled={savingInvite || !inviteEmail.trim()}
+                    className="h-9 rounded-md bg-white px-4 text-sm font-bold text-blue-950 disabled:opacity-50"
+                  >
+                    Convidar
+                  </button>
+                </div>
+                <div className="divide-y divide-white/10">
+                  {members.map((member) => (
+                    <div
+                      key={member.id}
+                      className="flex items-center justify-between gap-3 py-3"
+                    >
+                      <div className="min-w-0">
+                        <p className="truncate text-sm font-semibold">{member.email}</p>
+                        <p className="text-xs text-white/55">
+                          {member.status === "invited" ? "Convidado" : "Ativo"}
+                        </p>
+                      </div>
+                      <span className="rounded-full bg-white/10 px-3 py-1 text-xs font-bold uppercase">
+                        {member.role}
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            </div>
+          )}
+        </div>
+      </section>
+
+      {createOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/70 p-4 backdrop-blur-sm">
+          <div className="w-full max-w-md rounded-2xl border border-white/10 bg-slate-950 p-6 shadow-2xl">
+            <div className="mb-5 flex items-center justify-between">
+              <div>
+                <h2 className="text-lg font-bold">Criar workspace</h2>
+                <p className="text-sm text-white/60">Dê um nome para sua empresa.</p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setCreateOpen(false)}
+                className="grid size-9 place-items-center rounded-lg bg-white/10"
+                aria-label="Fechar"
+              >
+                <X className="size-4" />
+              </button>
+            </div>
+            <Input
+              autoFocus
+              value={newWorkspaceName}
+              onChange={(event) => setNewWorkspaceName(event.target.value)}
+              onKeyDown={(event) => {
+                if (event.key === "Enter") void createWorkspace();
+              }}
+              placeholder="Nome do workspace"
+              className="border-white/20 bg-white/5 text-white"
+            />
+            <div className="mt-5 flex justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => setCreateOpen(false)}
+                className="h-9 rounded-md px-4 text-sm hover:bg-white/10"
+              >
+                Cancelar
+              </button>
+              <button
+                type="button"
+                onClick={() => void createWorkspace()}
+                disabled={creatingWorkspace || !newWorkspaceName.trim()}
+                className="h-9 rounded-md bg-white px-4 text-sm font-bold text-blue-950 disabled:opacity-50"
+              >
+                Criar
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </main>
   );
 }

@@ -74,6 +74,7 @@ import type { Task, TaskFilter } from "@/features/tasks/types";
 
 interface TasksPanelProps {
   userId: string;
+  workspaceId: string | null;
 }
 
 function textToValue(text: string): TElement[] {
@@ -915,7 +916,7 @@ function TaskTextEditor({
   );
 }
 
-export function TasksPanel({ userId }: TasksPanelProps) {
+export function TasksPanel({ userId, workspaceId }: TasksPanelProps) {
   const [tasks, setTasks] = useState<Task[]>([]);
   const [taskText, setTaskText] = useState("");
   const [editingId, setEditingId] = useState<string | null>(null);
@@ -925,10 +926,16 @@ export function TasksPanel({ userId }: TasksPanelProps) {
 
   useEffect(() => {
     const fetchTasks = async () => {
-      const { data, error } = await supabase
+      let tasksQuery = supabase
         .from("tasks")
         .select("*")
-        .eq("user_id", userId)
+        .eq("user_id", userId);
+
+      tasksQuery = workspaceId
+        ? tasksQuery.eq("workspace_id", workspaceId)
+        : tasksQuery.is("workspace_id", null);
+
+      const { data, error } = await tasksQuery
         .order("sort_order", { ascending: true })
         .order("created_at", { ascending: false });
 
@@ -951,7 +958,7 @@ export function TasksPanel({ userId }: TasksPanelProps) {
     };
 
     fetchTasks();
-  }, [userId]);
+  }, [userId, workspaceId]);
 
   const persistTaskOrder = async (orderedTasks: Task[]) => {
     const updates = orderedTasks.map((task, index) =>
@@ -1006,6 +1013,7 @@ export function TasksPanel({ userId }: TasksPanelProps) {
           title: richTitle,
           is_completed: false,
           sort_order: 0,
+          workspace_id: workspaceId,
         },
       ])
       .select()

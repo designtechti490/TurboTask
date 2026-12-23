@@ -13,9 +13,16 @@ import type {
 interface TicketsPanelProps {
   userId: string;
   isIT: boolean;
+  workspaceId: string | null;
+  canManageWorkspace: boolean;
 }
 
-export function TicketsPanel({ userId, isIT }: TicketsPanelProps) {
+export function TicketsPanel({
+  userId,
+  isIT,
+  workspaceId,
+  canManageWorkspace,
+}: TicketsPanelProps) {
   const [tickets, setTickets] = useState<Ticket[]>([]);
   const [sector, setSector] = useState<TicketSector | "">("");
   const [priority, setPriority] = useState<TicketPriority | "">("");
@@ -24,11 +31,17 @@ export function TicketsPanel({ userId, isIT }: TicketsPanelProps) {
 
   useEffect(() => {
     const fetchTickets = async () => {
-      const ticketsQuery = supabase.from("tickets").select("*");
-      const scopedQuery = isIT
-        ? ticketsQuery
-        : ticketsQuery.eq("user_id", userId);
-      const { data, error } = await scopedQuery.order("created_at", {
+      const canViewAll = isIT || (!!workspaceId && canManageWorkspace);
+      let ticketsQuery = supabase.from("tickets").select("*");
+      ticketsQuery = workspaceId
+        ? ticketsQuery.eq("workspace_id", workspaceId)
+        : ticketsQuery.is("workspace_id", null);
+
+      if (!canViewAll) {
+        ticketsQuery = ticketsQuery.eq("user_id", userId);
+      }
+
+      const { data, error } = await ticketsQuery.order("created_at", {
         ascending: false,
       });
 
@@ -54,7 +67,7 @@ export function TicketsPanel({ userId, isIT }: TicketsPanelProps) {
     };
 
     fetchTickets();
-  }, [isIT, userId]);
+  }, [isIT, userId, workspaceId, canManageWorkspace]);
 
   const createTicket = async () => {
     if (!title.trim() || !description.trim() || !sector || !priority) return;
@@ -69,6 +82,7 @@ export function TicketsPanel({ userId, isIT }: TicketsPanelProps) {
           priority,
           sector,
           status: "aberto",
+          workspace_id: workspaceId,
         },
       ])
       .select()
@@ -104,7 +118,7 @@ export function TicketsPanel({ userId, isIT }: TicketsPanelProps) {
   };
 
   const updateTicketStatus = async (id: string, status: TicketStatus) => {
-    if (!isIT) return;
+    if (!isIT && !(workspaceId && canManageWorkspace)) return;
 
     const { error } = await supabase
       .from("tickets")
@@ -163,7 +177,7 @@ export function TicketsPanel({ userId, isIT }: TicketsPanelProps) {
       />
       <TicketList
         tickets={tickets}
-        isIT={isIT}
+        isIT={isIT || (!!workspaceId && canManageWorkspace)}
         onStatusChange={updateTicketStatus}
         onDelete={deleteTicket}
       />

@@ -9,6 +9,7 @@ import {
   LoaderCircle,
   LockKeyhole,
   Mail,
+  Unplug,
 } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
@@ -19,7 +20,7 @@ import { supabase } from "@/lib/supabase";
 interface AccountPanelProps {
   user: User;
   avatarUrl: string | null;
-  target?: "profile" | "settings";
+  target?: "profile" | "settings" | "integrations";
 }
 
 const avatarExtensions: Record<string, string> = {
@@ -64,7 +65,11 @@ export function AccountPanel({
     if (!target) return;
 
     const targetId =
-      target === "profile" ? "account-profile" : "account-settings";
+      target === "profile"
+        ? "account-profile"
+        : target === "integrations"
+          ? "account-integrations"
+          : "account-settings";
     const frame = window.requestAnimationFrame(() => {
       document
         .getElementById(targetId)
@@ -470,6 +475,34 @@ export function AccountPanel({
             </Button>
           </div>
         </form>
+      </Card>
+
+      <Card
+        id="account-integrations"
+        className="gap-4 rounded-2xl border-white/10 bg-blue-950/70 p-6 text-white shadow-xl"
+      >
+        <div className="flex items-center gap-3">
+          <span className="grid size-10 place-items-center rounded-xl bg-cyan-400/10 text-cyan-200">
+            <Unplug className="size-5" />
+          </span>
+          <div>
+            <h3 className="text-lg font-semibold">Integrações / MCP</h3>
+            <p className="text-sm text-white/65">
+              Conecte ferramentas externas ao seu workspace.
+            </p>
+          </div>
+        </div>
+        <div className="flex items-center justify-between gap-4 rounded-xl border border-white/10 bg-white/5 p-4">
+          <div>
+            <p className="font-semibold">Model Context Protocol</p>
+            <p className="mt-1 text-sm text-white/55">
+              Nenhuma integração MCP configurada nesta conta.
+            </p>
+          </div>
+          <span className="rounded-full bg-white/10 px-3 py-1 text-xs font-medium text-white/70">
+            Em breve
+          </span>
+        </div>
       </Card>
 
       <Card className="gap-4 rounded-2xl border-white/10 bg-blue-950/70 p-6 text-white shadow-xl">

@@ -14,7 +14,7 @@ function App() {
     "tasks" | "tickets" | "account"
   >("tasks");
   const [accountTarget, setAccountTarget] = useState<
-    "profile" | "settings" | undefined
+    "profile" | "settings" | "integrations" | undefined
   >();
 
   if (auth.loading) {
@@ -49,17 +49,28 @@ function App() {
 
   return (
     <AppShell
+      userId={user.id}
       email={user.email ?? ""}
       avatarUrl={auth.avatarUrl}
       initialTab={initialTab}
+      initialAccountTarget={accountTarget}
       onSignOut={auth.signOut}
-      tasks={<TasksPanel userId={user.id} />}
-      tickets={<TicketsPanel userId={user.id} isIT={isIT} />}
-      account={
+      tasks={(workspaceId) => (
+        <TasksPanel userId={user.id} workspaceId={workspaceId} />
+      )}
+      tickets={(workspaceId, canManageWorkspace) => (
+        <TicketsPanel
+          userId={user.id}
+          isIT={isIT}
+          workspaceId={workspaceId}
+          canManageWorkspace={canManageWorkspace}
+        />
+      )}
+      account={(target) =>
         <AccountPanel
           user={user}
           avatarUrl={auth.avatarUrl}
-          target={accountTarget}
+          target={target ?? accountTarget}
         />
       }
     />
