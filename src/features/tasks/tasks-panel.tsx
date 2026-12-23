@@ -77,6 +77,13 @@ interface TasksPanelProps {
 }
 
 function textToValue(text: string): TElement[] {
+  try {
+    const parsed = JSON.parse(text);
+    if (Array.isArray(parsed)) return parsed as TElement[];
+  } catch {
+    // Texto legado salvo antes da persistencia rica.
+  }
+
   return (text.split(/\n/).length ? text.split(/\n/) : [""]).map(
     (paragraph) => {
       const imageMatch = paragraph.match(/^!\[.*?\]\((.+)\)$/);
@@ -93,6 +100,32 @@ function textToValue(text: string): TElement[] {
       };
     },
   );
+}
+
+function serializePlateValue(value: Descendant[]): string {
+  return JSON.stringify(value);
+}
+
+function plateValueToText(value: Descendant[]): string {
+  const readNode = (node: Descendant): string => {
+    if ("text" in node && typeof node.text === "string") return node.text;
+    if ("children" in node && Array.isArray(node.children)) {
+      return (node.children as Descendant[])
+        .map((child) => readNode(child))
+        .join("");
+    }
+    return "";
+  };
+
+  return value.map((node) => readNode(node)).join("\n").trim();
+}
+
+function isSerializedPlateValue(text: string): boolean {
+  try {
+    return Array.isArray(JSON.parse(text));
+  } catch {
+    return false;
+  }
 }
 
 function valueToText(value: Descendant[]): string {
@@ -171,6 +204,183 @@ function TaskContent({
       });
     }
   };
+
+  if (isSerializedPlateValue(text)) {
+    const richValue = textToValue(text);
+
+    const renderText = (
+      node: Record<string, unknown>,
+      key: string,
+    ): ReactNode => {
+      const textValue = typeof node.text === "string" ? node.text : "";
+      const markClass = [
+        node.bold ? "font-bold" : "",
+        node.italic ? "italic" : "",
+        node.underline ? "underline" : "",
+        node.strikethrough ? "line-through" : "",
+        node.code
+          ? "rounded bg-slate-950/40 px-1 font-mono text-[0.9em]"
+          : "",
+      ]
+        .filter(Boolean)
+        .join(" ");
+
+      return (
+        <span
+          key={key}
+          className={`${markClass} ${completed ? "opacity-60" : ""}`}
+        >
+          {textValue}
+        </span>
+      );
+    };
+
+    const renderNode = (
+      node: Descendant,
+      key: string,
+    ): ReactNode => {
+      const richNode = node as unknown as Record<string, unknown>;
+
+      if (typeof richNode.text === "string") {
+        return renderText(richNode, key);
+      }
+
+      if (richNode.type === "img" && typeof richNode.url === "string") {
+        const imageUrl = richNode.url;
+        return (
+          <button
+            key={key}
+            type="button"
+            onClick={() =>
+              setPreviewImage({
+                url: imageUrl,
+                name: "Imagem da tarefa",
+              })
+            }
+            title="Ampliar imagem"
+            aria-label="Ampliar imagem da tarefa"
+            className="relative overflow-hidden rounded-lg ring-1 ring-white/10 transition hover:ring-blue-300/60"
+          >
+            <img
+              src={imageUrl}
+              alt="Imagem da tarefa"
+              className="max-h-30 max-w-full object-contain"
+              loading="lazy"
+            />
+            <span className="absolute bottom-2 right-2 grid size-8 place-items-center rounded-full bg-slate-950/80 text-white shadow-lg">
+              <ZoomIn className="size-4" />
+            </span>
+          </button>
+        );
+      }
+
+      const children = Array.isArray(richNode.children)
+        ? richNode.children as Descendant[]
+        : [];
+      const renderedChildren = children.map((child, index) =>
+        renderNode(child, `${key}-${index}`),
+      );
+
+      if (richNode.type === "h1") {
+        return (
+          <h1 key={key} className="w-full text-2xl font-bold">
+            {renderedChildren}
+          </h1>
+        );
+      }
+      if (richNode.type === "blockquote") {
+        return (
+          <blockquote
+            key={key}
+            className="w-full border-l-4 border-blue-300/60 pl-3 italic"
+          >
+            {renderedChildren}
+          </blockquote>
+        );
+      }
+      if (richNode.type === "bulleted") {
+        return (
+          <ul key={key} className="w-full list-disc pl-5">
+            {children.map((child, index) => (
+              <li key={`${key}-${index}`}>{renderNode(child, `${key}-li-${index}`)}</li>
+            ))}
+          </ul>
+        );
+      }
+      if (richNode.type === "numbered") {
+        return (
+          <ol key={key} className="w-full list-decimal pl-5">
+            {children.map((child, index) => (
+              <li key={`${key}-${index}`}>{renderNode(child, `${key}-li-${index}`)}</li>
+            ))}
+          </ol>
+        );
+      }
+
+      const alignClass =
+        richNode.align === "center"
+          ? "justify-center text-center"
+          : richNode.align === "right"
+            ? "justify-end text-right"
+            : "justify-start text-left";
+
+      return (
+        <span key={key} className={`flex w-full flex-wrap gap-1 ${alignClass}`}>
+          {renderedChildren}
+        </span>
+      );
+    };
+
+    return (
+      <>
+        <span className="flex min-w-0 flex-1 flex-col items-start gap-2">
+          {richValue.map((node, index) =>
+            renderNode(node as Descendant, `rich-${index}`),
+          )}
+        </span>
+        {previewImage &&
+          createPortal(
+            <div
+              role="dialog"
+              aria-modal="true"
+              aria-label={`Imagem ampliada: ${previewImage.name}`}
+              className="fixed inset-0 z-100 flex items-center justify-center bg-slate-950/85 p-3 backdrop-blur-sm sm:p-6"
+              onClick={() => setPreviewImage(null)}
+            >
+              <div
+                className="flex max-h-[calc(100vh-1.5rem)] w-full max-w-6xl flex-col overflow-hidden rounded-2xl border border-white/10 bg-slate-900 shadow-2xl"
+                onClick={(event) => event.stopPropagation()}
+              >
+                <div className="flex min-h-12 shrink-0 items-center justify-between border-b border-white/10 px-4 py-3">
+                  <div className="flex min-w-0 items-center gap-2">
+                    <span className="size-3 shrink-0 rounded-full bg-[#ff5f56]" />
+                    <span className="size-3 shrink-0 rounded-full bg-[#ffbd2e]" />
+                    <span className="size-3 shrink-0 rounded-full bg-[#27c93f]" />
+                  </div>
+                  <button
+                    type="button"
+                    aria-label="Fechar imagem ampliada"
+                    onClick={() => setPreviewImage(null)}
+                    autoFocus
+                    className="ml-4 inline-flex size-9 shrink-0 items-center justify-center rounded-lg bg-white/10 text-slate-200"
+                  >
+                    <X className="size-4" />
+                  </button>
+                </div>
+                <div className="min-h-0 flex-1 overflow-auto bg-slate-950 p-3 sm:p-5">
+                  <img
+                    src={previewImage.url}
+                    alt={previewImage.name}
+                    className="mx-auto block max-h-[calc(100vh-8rem)] max-w-full object-contain"
+                  />
+                </div>
+              </div>
+            </div>,
+            document.body,
+          )}
+      </>
+    );
+  }
 
   return (
     <>
@@ -415,7 +625,10 @@ function TaskTextEditor({
   );
 
   useEffect(() => {
-    if (valueToText(editor.children as Descendant[]) !== value) {
+    if (
+      !isSerializedPlateValue(value) &&
+      valueToText(editor.children as Descendant[]) !== value
+    ) {
       editor.tf.setValue(textToValue(value));
     }
   }, [editor, value]);
@@ -609,7 +822,7 @@ function TaskTextEditor({
       <Plate
         editor={editor}
         onChange={({ value: nextValue }) =>
-          onChange(valueToText(nextValue as Descendant[]))
+          onChange(serializePlateValue(nextValue as Descendant[]))
         }
       >
         <div
@@ -779,15 +992,18 @@ export function TasksPanel({ userId }: TasksPanelProps) {
   };
 
   const addTask = async () => {
-    const title = taskText.trim();
+    const title = plateValueToText(textToValue(taskText) as Descendant[]);
     if (!title) return;
+    const richTitle = isSerializedPlateValue(taskText)
+      ? taskText
+      : serializePlateValue(textToValue(taskText) as Descendant[]);
 
     const { data, error } = await supabase
       .from("tasks")
       .insert([
         {
           user_id: userId,
-          title,
+          title: richTitle,
           is_completed: false,
           sort_order: 0,
         },
@@ -848,12 +1064,15 @@ export function TasksPanel({ userId }: TasksPanelProps) {
   };
 
   const saveEdit = async (id: string) => {
-    const title = editText.trim();
+    const title = plateValueToText(textToValue(editText) as Descendant[]);
     if (!title) return;
+    const richTitle = isSerializedPlateValue(editText)
+      ? editText
+      : serializePlateValue(textToValue(editText) as Descendant[]);
 
     const { error } = await supabase
       .from("tasks")
-      .update({ title })
+      .update({ title: richTitle })
       .eq("id", id)
       .eq("user_id", userId);
 
@@ -867,7 +1086,7 @@ export function TasksPanel({ userId }: TasksPanelProps) {
 
     setTasks((previous) =>
       previous.map((task) =>
-        task.id === id ? { ...task, text: title } : task,
+        task.id === id ? { ...task, text: richTitle } : task,
       ),
     );
     setEditingId(null);
