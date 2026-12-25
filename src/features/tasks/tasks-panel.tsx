@@ -111,6 +111,7 @@ function serializePlateValue(value: Descendant[]): string {
 function plateValueToText(value: Descendant[]): string {
   const readNode = (node: Descendant): string => {
     if ("text" in node && typeof node.text === "string") return node.text;
+    if ("url" in node && typeof node.url === "string") return "[Imagem]";
     if ("children" in node && Array.isArray(node.children)) {
       return (node.children as Descendant[])
         .map((child) => readNode(child))
@@ -226,6 +227,127 @@ function TaskContent({
       ]
         .filter(Boolean)
         .join(" ");
+
+      const attachmentMatches = [
+        ...textValue.matchAll(
+          /(!?\[([^\]]+)\]\((https?:\/\/[^)\s]+)\))/g,
+        ),
+      ];
+
+      if (attachmentMatches.length > 0) {
+        const parts: ReactNode[] = [];
+        let lastIndex = 0;
+
+        for (const match of attachmentMatches) {
+          const matchIndex = match.index ?? 0;
+          if (matchIndex > lastIndex) {
+            parts.push(
+              <span
+                key={`${key}-text-${lastIndex}`}
+                className={`${markClass} ${completed ? "opacity-60" : ""}`}
+              >
+                {textValue.slice(lastIndex, matchIndex)}
+              </span>,
+            );
+          }
+
+          const fullMatch = match[1];
+          const name = match[2];
+          const url = match[3];
+
+          if (!fullMatch.startsWith("!")) {
+            const documentType = getDocumentType(name);
+            parts.push(
+              <span
+                key={`${key}-document-${matchIndex}`}
+                className="inline-flex max-w-full flex-wrap items-center gap-3 rounded-xl border border-white/15 bg-white/10 p-3 text-left text-white shadow-sm"
+              >
+                <span className="grid size-10 shrink-0 place-items-center rounded-lg bg-blue-500/20 text-blue-200 ring-1 ring-white/10">
+                  {documentType === "PDF" ? (
+                    <FileText className="size-5" />
+                  ) : (
+                    <Paperclip className="size-5" />
+                  )}
+                </span>
+                <span className="min-w-0 flex-1">
+                  <span className="block max-w-64 truncate text-sm font-semibold">
+                    {name}
+                  </span>
+                  <span className="mt-0.5 block text-[10px] font-bold uppercase tracking-wider text-blue-200">
+                    {documentType} anexado
+                  </span>
+                </span>
+                <span className="flex shrink-0 items-center gap-1">
+                  <a
+                    href={url}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    title={`Abrir ${name} no navegador`}
+                    aria-label={`Abrir documento ${name} no navegador`}
+                    className="inline-flex h-8 items-center gap-1.5 rounded-md px-2 text-xs font-semibold text-blue-100 transition hover:bg-white/10 hover:text-white"
+                  >
+                    <ExternalLink className="size-3.5" />
+                    Abrir
+                  </a>
+                  <button
+                    type="button"
+                    onClick={() => void downloadDocument(url, name)}
+                    title={`Baixar ${name} para escolher um aplicativo`}
+                    aria-label={`Baixar documento ${name}`}
+                    className="inline-flex h-8 items-center gap-1.5 rounded-md px-2 text-xs font-semibold text-blue-100 transition hover:bg-white/10 hover:text-white"
+                  >
+                    <Download className="size-3.5" />
+                    Baixar
+                  </button>
+                </span>
+              </span>,
+            );
+          } else {
+            parts.push(
+              <button
+                key={`${key}-image-${matchIndex}`}
+                type="button"
+                onClick={() => setPreviewImage({ url, name })}
+                title="Ampliar imagem"
+                aria-label={`Ampliar imagem ${name || "da tarefa"}`}
+                className="relative overflow-hidden rounded-lg ring-1 ring-white/10 transition hover:ring-blue-300/60"
+              >
+                <img
+                  src={url}
+                  alt={name || "Imagem da tarefa"}
+                  className="max-h-30 max-w-full object-contain"
+                  loading="lazy"
+                />
+                <span className="absolute bottom-2 right-2 grid size-8 place-items-center rounded-full bg-slate-950/80 text-white shadow-lg">
+                  <ZoomIn className="size-4" />
+                </span>
+              </button>,
+            );
+          }
+
+          lastIndex = matchIndex + fullMatch.length;
+        }
+
+        if (lastIndex < textValue.length) {
+          parts.push(
+            <span
+              key={`${key}-text-${lastIndex}`}
+              className={`${markClass} ${completed ? "opacity-60" : ""}`}
+            >
+              {textValue.slice(lastIndex)}
+            </span>,
+          );
+        }
+
+        return (
+          <span
+            key={key}
+            className="flex min-w-0 flex-wrap items-center gap-2"
+          >
+            {parts}
+          </span>
+        );
+      }
 
       return (
         <span
