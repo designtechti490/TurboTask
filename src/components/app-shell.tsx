@@ -591,6 +591,7 @@ export function AppShell({
                 Pomodoro
               </button>
             </div>
+            <NotificationButton userId={userId} />
             <button
               type="button"
               onClick={() => setActiveTab("faq")}
@@ -604,7 +605,6 @@ export function AppShell({
             >
               <CircleHelp className="size-5" />
             </button>
-            <NotificationButton userId={userId} />
           </div>
           {activeTab === "tasks" && tasks(workspaceId)}
           {activeTab === "tickets" && tickets(workspaceId, canManageWorkspace)}

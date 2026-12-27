@@ -42,5 +42,33 @@ Deno.serve(async (request) => {
     }),
   );
 
+  // App mobile: serviço de push da Expo
+  const { data: phones } = await supabase
+    .from("expo_push_tokens")
+    .select("token")
+    .eq("user_id", record.user_id);
+  if (phones?.length) {
+    const response = await fetch("https://exp.host/--/api/v2/push/send", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(
+        phones.map(({ token }) => ({
+          to: token,
+          title: record.title,
+          body: record.body,
+          sound: "default",
+          channelId: "default",
+        })),
+      ),
+    });
+    const result = await response.json();
+    console.log(JSON.stringify(result));
+    for (const [index, ticket] of (result.data ?? []).entries()) {
+      if (ticket.details?.error === "DeviceNotRegistered") {
+        await supabase.from("expo_push_tokens").delete().eq("token", phones[index].token);
+      }
+    }
+  }
+
   return new Response("ok");
 });
