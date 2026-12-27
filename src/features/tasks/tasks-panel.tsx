@@ -131,6 +131,39 @@ function isSerializedPlateValue(text: string): boolean {
   }
 }
 
+function createAttachmentId() {
+  if (typeof crypto !== "undefined" && typeof crypto.randomUUID === "function") {
+    return crypto.randomUUID();
+  }
+  return `${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}`;
+}
+
+function getDocumentMimeType(fileName: string, mimeType: string) {
+  if (mimeType) return mimeType;
+  const extension = fileName.split(".").pop()?.toLowerCase();
+  const mimeTypes: Record<string, string> = {
+    pdf: "application/pdf",
+    doc: "application/msword",
+    docx: "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+    xls: "application/vnd.ms-excel",
+    xlsx: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+    ppt: "application/vnd.ms-powerpoint",
+    pptx: "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+    txt: "text/plain",
+    csv: "text/csv",
+    md: "text/markdown",
+  };
+  return extension ? mimeTypes[extension] ?? "application/octet-stream" : "application/octet-stream";
+}
+
+function getImageMimeType(fileName: string, mimeType: string) {
+  if (mimeType.startsWith("image/")) return mimeType;
+  const extension = fileName.split(".").pop()?.toLowerCase();
+  if (extension === "png") return "image/png";
+  if (extension === "webp") return "image/webp";
+  return "image/jpeg";
+}
+
 function valueToText(value: Descendant[]): string {
   const readNode = (node: Descendant): string => {
     if ("text" in node && typeof node.text === "string") return node.text;
@@ -779,14 +812,14 @@ function TaskTextEditor({
 
     setUploadingImage(true);
     const extension = file.name.split(".").pop()?.toLowerCase() || "png";
-    const path = `${userId}/tasks/${crypto.randomUUID()}.${extension}`;
+    const path = `${userId}/tasks/${createAttachmentId()}.${extension}`;
 
     try {
       const { error: uploadError } = await supabase.storage
         .from("task-attachments")
         .upload(path, file, {
           cacheControl: "3600",
-          contentType: file.type,
+          contentType: getImageMimeType(file.name, file.type),
           upsert: false,
         });
 
@@ -878,14 +911,14 @@ function TaskTextEditor({
     }
 
     setUploadingDocument(true);
-    const path = `${userId}/tasks/documents/${crypto.randomUUID()}.${extension}`;
+    const path = `${userId}/tasks/documents/${createAttachmentId()}.${extension}`;
 
     try {
       const { error: uploadError } = await supabase.storage
         .from("task-documents")
         .upload(path, file, {
           cacheControl: "3600",
-          contentType: file.type,
+          contentType: getDocumentMimeType(file.name, file.type),
           upsert: false,
         });
 

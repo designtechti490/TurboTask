@@ -195,7 +195,11 @@ export function AccountPanel({
     }
 
     setUploadingAvatar(true);
-    const path = `${user.id}/${crypto.randomUUID()}.${extension}`;
+    const attachmentId =
+      typeof crypto !== "undefined" && typeof crypto.randomUUID === "function"
+        ? crypto.randomUUID()
+        : `${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}`;
+    const path = `${user.id}/${attachmentId}.${extension}`;
     try {
       const { error: uploadError } = await supabase.storage
         .from("avatars")
