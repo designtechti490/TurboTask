@@ -78,6 +78,40 @@ interface TasksPanelProps {
   workspaceId: string | null;
 }
 
+type DatedTask = Task & { dueAt: string | null };
+
+// O input datetime-local usa o horário local; o banco guarda em UTC.
+function toInputValue(iso: string | null) {
+  if (!iso) return "";
+  const date = new Date(iso);
+  const local = new Date(date.getTime() - date.getTimezoneOffset() * 60_000);
+  return local.toISOString().slice(0, 16);
+}
+
+function fromInputValue(value: string) {
+  return value ? new Date(value).toISOString() : null;
+}
+
+function DueInput({
+  value,
+  onChange,
+}: {
+  value: string;
+  onChange: (value: string) => void;
+}) {
+  return (
+    <label className="flex flex-wrap items-center gap-2 text-sm text-blue-200">
+      Data e hora
+      <input
+        type="datetime-local"
+        value={value}
+        onChange={(event) => onChange(event.target.value)}
+        className="rounded-md border border-white/20 bg-blue-900 px-2 py-1 text-white scheme-dark"
+      />
+    </label>
+  );
+}
+
 function textToValue(text: string): TElement[] {
   try {
     const parsed = JSON.parse(text);
@@ -120,7 +154,10 @@ function plateValueToText(value: Descendant[]): string {
     return "";
   };
 
-  return value.map((node) => readNode(node)).join("\n").trim();
+  return value
+    .map((node) => readNode(node))
+    .join("\n")
+    .trim();
 }
 
 function isSerializedPlateValue(text: string): boolean {
@@ -132,7 +169,10 @@ function isSerializedPlateValue(text: string): boolean {
 }
 
 function createAttachmentId() {
-  if (typeof crypto !== "undefined" && typeof crypto.randomUUID === "function") {
+  if (
+    typeof crypto !== "undefined" &&
+    typeof crypto.randomUUID === "function"
+  ) {
     return crypto.randomUUID();
   }
   return `${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}`;
@@ -153,7 +193,9 @@ function getDocumentMimeType(fileName: string, mimeType: string) {
     csv: "text/csv",
     md: "text/markdown",
   };
-  return extension ? mimeTypes[extension] ?? "application/octet-stream" : "application/octet-stream";
+  return extension
+    ? (mimeTypes[extension] ?? "application/octet-stream")
+    : "application/octet-stream";
 }
 
 function getImageMimeType(fileName: string, mimeType: string) {
@@ -254,17 +296,13 @@ function TaskContent({
         node.italic ? "italic" : "",
         node.underline ? "underline" : "",
         node.strikethrough ? "line-through" : "",
-        node.code
-          ? "rounded bg-slate-950/40 px-1 font-mono text-[0.9em]"
-          : "",
+        node.code ? "rounded bg-slate-950/40 px-1 font-mono text-[0.9em]" : "",
       ]
         .filter(Boolean)
         .join(" ");
 
       const attachmentMatches = [
-        ...textValue.matchAll(
-          /(!?\[([^\]]+)\]\((https?:\/\/[^)\s]+)\))/g,
-        ),
+        ...textValue.matchAll(/(!?\[([^\]]+)\]\((https?:\/\/[^)\s]+)\))/g),
       ];
 
       if (attachmentMatches.length > 0) {
@@ -373,10 +411,7 @@ function TaskContent({
         }
 
         return (
-          <span
-            key={key}
-            className="flex min-w-0 flex-wrap items-center gap-2"
-          >
+          <span key={key} className="flex min-w-0 flex-wrap items-center gap-2">
             {parts}
           </span>
         );
@@ -392,10 +427,7 @@ function TaskContent({
       );
     };
 
-    const renderNode = (
-      node: Descendant,
-      key: string,
-    ): ReactNode => {
+    const renderNode = (node: Descendant, key: string): ReactNode => {
       const richNode = node as unknown as Record<string, unknown>;
 
       if (typeof richNode.text === "string") {
@@ -432,7 +464,7 @@ function TaskContent({
       }
 
       const children = Array.isArray(richNode.children)
-        ? richNode.children as Descendant[]
+        ? (richNode.children as Descendant[])
         : [];
       const renderedChildren = children.map((child, index) =>
         renderNode(child, `${key}-${index}`),
@@ -459,7 +491,9 @@ function TaskContent({
         return (
           <ul key={key} className="w-full list-disc pl-5">
             {children.map((child, index) => (
-              <li key={`${key}-${index}`}>{renderNode(child, `${key}-li-${index}`)}</li>
+              <li key={`${key}-${index}`}>
+                {renderNode(child, `${key}-li-${index}`)}
+              </li>
             ))}
           </ul>
         );
@@ -468,7 +502,9 @@ function TaskContent({
         return (
           <ol key={key} className="w-full list-decimal pl-5">
             {children.map((child, index) => (
-              <li key={`${key}-${index}`}>{renderNode(child, `${key}-li-${index}`)}</li>
+              <li key={`${key}-${index}`}>
+                {renderNode(child, `${key}-li-${index}`)}
+              </li>
             ))}
           </ol>
         );
@@ -1073,7 +1109,9 @@ function TaskTextEditor({
 }
 
 export function TasksPanel({ userId, workspaceId }: TasksPanelProps) {
-  const [tasks, setTasks] = useState<Task[]>([]);
+  const [tasks, setTasks] = useState<DatedTask[]>([]);
+  const [dueAt, setDueAt] = useState("");
+  const [editDueAt, setEditDueAt] = useState("");
   const [taskText, setTaskText] = useState("");
   const [editingId, setEditingId] = useState<string | null>(null);
   const [editText, setEditText] = useState("");
@@ -1083,10 +1121,7 @@ export function TasksPanel({ userId, workspaceId }: TasksPanelProps) {
 
   useEffect(() => {
     const fetchTasks = async () => {
-      let tasksQuery = supabase
-        .from("tasks")
-        .select("*")
-        .eq("user_id", userId);
+      let tasksQuery = supabase.from("tasks").select("*").eq("user_id", userId);
 
       tasksQuery = workspaceId
         ? tasksQuery.eq("workspace_id", workspaceId)
@@ -1110,6 +1145,7 @@ export function TasksPanel({ userId, workspaceId }: TasksPanelProps) {
           text: task.title,
           completed: task.is_completed,
           sortOrder: task.sort_order ?? 0,
+          dueAt: task.due_at ?? null,
         })),
       );
     };
@@ -1117,7 +1153,7 @@ export function TasksPanel({ userId, workspaceId }: TasksPanelProps) {
     fetchTasks();
   }, [userId, workspaceId]);
 
-  const persistTaskOrder = async (orderedTasks: Task[]) => {
+  const persistTaskOrder = async (orderedTasks: DatedTask[]) => {
     const updates = orderedTasks.map((task, index) =>
       supabase
         .from("tasks")
@@ -1171,6 +1207,7 @@ export function TasksPanel({ userId, workspaceId }: TasksPanelProps) {
           is_completed: false,
           sort_order: 0,
           workspace_id: workspaceId,
+          due_at: fromInputValue(dueAt),
         },
       ])
       .select()
@@ -1190,6 +1227,7 @@ export function TasksPanel({ userId, workspaceId }: TasksPanelProps) {
         text: data.title,
         completed: data.is_completed,
         sortOrder: 0,
+        dueAt: data.due_at,
       },
       ...tasks.map((task, index) => ({
         ...task,
@@ -1199,6 +1237,7 @@ export function TasksPanel({ userId, workspaceId }: TasksPanelProps) {
     setTasks(normalizedTasks);
     void persistTaskOrder(normalizedTasks);
     setTaskText("");
+    setDueAt("");
     toast("Tarefa criada", {
       description: "Sua tarefa foi adicionada à lista.",
     });
@@ -1237,7 +1276,7 @@ export function TasksPanel({ userId, workspaceId }: TasksPanelProps) {
 
     const { error } = await supabase
       .from("tasks")
-      .update({ title: richTitle })
+      .update({ title: richTitle, due_at: fromInputValue(editDueAt) })
       .eq("id", id)
       .eq("user_id", userId);
 
@@ -1251,7 +1290,9 @@ export function TasksPanel({ userId, workspaceId }: TasksPanelProps) {
 
     setTasks((previous) =>
       previous.map((task) =>
-        task.id === id ? { ...task, text: richTitle } : task,
+        task.id === id
+          ? { ...task, text: richTitle, dueAt: fromInputValue(editDueAt) }
+          : task,
       ),
     );
     setEditingId(null);
@@ -1302,6 +1343,7 @@ export function TasksPanel({ userId, workspaceId }: TasksPanelProps) {
           placeholder="Ler, Estudar, Tomar remédios..."
           className="border-blue-800 bg-transparent text-white placeholder:text-blue-300/50"
         />
+        <DueInput value={dueAt} onChange={setDueAt} />
         <Button
           onClick={addTask}
           className="bg-white font-bold text-black transition-colors hover:bg-blue-100"
@@ -1370,13 +1412,17 @@ export function TasksPanel({ userId, workspaceId }: TasksPanelProps) {
             >
               <button
                 type="button"
-                onPointerDown={(event: ReactPointerEvent<HTMLButtonElement>) => {
+                onPointerDown={(
+                  event: ReactPointerEvent<HTMLButtonElement>,
+                ) => {
                   event.preventDefault();
                   event.currentTarget.setPointerCapture(event.pointerId);
                   draggedTaskIdRef.current = task.id;
                   setDraggedId(task.id);
                 }}
-                onPointerMove={(event: ReactPointerEvent<HTMLButtonElement>) => {
+                onPointerMove={(
+                  event: ReactPointerEvent<HTMLButtonElement>,
+                ) => {
                   if (!draggedTaskIdRef.current) return;
                   const target = document
                     .elementFromPoint(event.clientX, event.clientY)
@@ -1413,7 +1459,7 @@ export function TasksPanel({ userId, workspaceId }: TasksPanelProps) {
               </button>
 
               {editingId === task.id ? (
-                <div className="mr-2 flex flex-1 gap-2">
+                <div className="mr-2 flex min-w-0 flex-1 flex-col gap-2">
                   <TaskTextEditor
                     key={task.id}
                     userId={userId}
@@ -1423,19 +1469,32 @@ export function TasksPanel({ userId, workspaceId }: TasksPanelProps) {
                     className="border-white/20 bg-blue-900"
                     autoFocus
                   />
+                  <DueInput value={editDueAt} onChange={setEditDueAt} />
                   <Button size="sm" onClick={() => saveEdit(task.id)}>
                     Salvar
                   </Button>
                 </div>
               ) : (
                 <div
-                  className={`flex min-w-0 flex-1 ${task.completed ? "text-white/50" : ""}`}
+                  className={`flex min-w-0 flex-1 flex-col ${task.completed ? "text-white/50" : ""}`}
                   onDoubleClick={() => {
                     setEditingId(task.id);
                     setEditText(task.text);
+                    setEditDueAt(toInputValue(task.dueAt));
                   }}
                 >
                   <TaskContent text={task.text} completed={task.completed} />
+                  {task.dueAt && (
+                    <time
+                      dateTime={task.dueAt}
+                      className="mt-1 text-xs text-blue-200"
+                    >
+                      {new Date(task.dueAt).toLocaleString("pt-BR", {
+                        dateStyle: "short",
+                        timeStyle: "short",
+                      })}
+                    </time>
+                  )}
                 </div>
               )}
 
@@ -1444,6 +1503,7 @@ export function TasksPanel({ userId, workspaceId }: TasksPanelProps) {
                   onClick={() => {
                     setEditingId(task.id);
                     setEditText(task.text);
+                    setEditDueAt(toInputValue(task.dueAt));
                   }}
                   aria-label={`Editar ${task.text}`}
                 >

@@ -1,6 +1,7 @@
 import { useEffect, useState, type ReactNode } from "react";
 import {
   Building2,
+  CircleHelp,
   ChevronDown,
   Inbox,
   ListChecks,
@@ -25,6 +26,11 @@ import {
   playPomodoroTick,
   primePomodoroAudio,
 } from "@/components/TomatoPomodoro";
+import { FaqPanel } from "@/components/faq-panel";
+import {
+  NotificationButton,
+  disablePush,
+} from "@/components/notification-button";
 
 interface AppShellProps {
   userId: string;
@@ -56,12 +62,7 @@ interface WorkspaceMember {
   created_at: string;
 }
 
-type ActiveTab =
-  | "tasks"
-  | "tickets"
-  | "pomodoro"
-  | "account"
-  | "admin";
+type ActiveTab = "tasks" | "tickets" | "pomodoro" | "account" | "admin" | "faq";
 
 export function AppShell({
   userId,
@@ -75,10 +76,9 @@ export function AppShell({
   account,
 }: AppShellProps) {
   const [activeTab, setActiveTab] = useState<ActiveTab>(initialTab);
-  const [accountTarget, setAccountTarget] =
-    useState<"profile" | "settings" | "integrations" | undefined>(
-      initialAccountTarget,
-    );
+  const [accountTarget, setAccountTarget] = useState<
+    "profile" | "settings" | "integrations" | undefined
+  >(initialAccountTarget);
   const [workspaces, setWorkspaces] = useState<Workspace[]>([]);
   const [workspaceId, setWorkspaceId] = useState<string | null>(null);
   const [workspaceMenuOpen, setWorkspaceMenuOpen] = useState(false);
@@ -93,9 +93,7 @@ export function AppShell({
   const [inviteEmail, setInviteEmail] = useState("");
   const [inviteRole, setInviteRole] = useState<"admin" | "member">("member");
   const [savingInvite, setSavingInvite] = useState(false);
-  const [pomodoroMode, setPomodoroMode] = useState<"focus" | "break">(
-    "focus",
-  );
+  const [pomodoroMode, setPomodoroMode] = useState<"focus" | "break">("focus");
   const FOCUS_SECONDS = 25 * 60;
   const SHORT_BREAK_SECONDS = 5 * 60;
   const LONG_BREAK_SECONDS = 10 * 60;
@@ -114,8 +112,7 @@ export function AppShell({
   );
   const canManageWorkspace =
     !!activeWorkspace &&
-    (activeWorkspace.owner_id === userId ||
-      currentMember?.role === "admin");
+    (activeWorkspace.owner_id === userId || currentMember?.role === "admin");
   const pomodoroTime = `${Math.floor(pomodoroSecondsLeft / 60)
     .toString()
     .padStart(2, "0")}:${(pomodoroSecondsLeft % 60)
@@ -170,14 +167,11 @@ export function AppShell({
             ? LONG_BREAK_SECONDS
             : SHORT_BREAK_SECONDS;
           setPomodoroTotalSeconds(breakSeconds);
-          toast(
-            isLongBreak ? "Pausa longa iniciada" : "Hora da pausa",
-            {
-              description: isLongBreak
-                ? "Descanse por 10 minutos."
-                : "Descanse por 5 minutos.",
-            },
-          );
+          toast(isLongBreak ? "Pausa longa iniciada" : "Hora da pausa", {
+            description: isLongBreak
+              ? "Descanse por 10 minutos."
+              : "Descanse por 5 minutos.",
+          });
           return breakSeconds;
         }
 
@@ -198,6 +192,9 @@ export function AppShell({
 
     return () => window.clearInterval(timer);
   }, [
+    FOCUS_SECONDS,
+    LONG_BREAK_SECONDS,
+    SHORT_BREAK_SECONDS,
     breakLeavesCount,
     pomodoroMode,
     pomodoroRunning,
@@ -245,9 +242,7 @@ export function AppShell({
     void fetchMembers();
   }, [workspaceId]);
 
-  const openAccount = (
-    target: "profile" | "settings" | "integrations",
-  ) => {
+  const openAccount = (target: "profile" | "settings" | "integrations") => {
     setAccountTarget(target);
     setActiveTab("account");
     setAccountMenuOpen(false);
@@ -361,7 +356,11 @@ export function AppShell({
             type="button"
             onClick={() => setSidebarCollapsed((collapsed) => !collapsed)}
             className="grid size-9 shrink-0 place-items-center rounded-lg text-white/70 transition hover:bg-white/10 hover:text-white"
-            aria-label={sidebarCollapsed ? "Expandir menu lateral" : "Minimizar menu lateral"}
+            aria-label={
+              sidebarCollapsed
+                ? "Expandir menu lateral"
+                : "Minimizar menu lateral"
+            }
             title={sidebarCollapsed ? "Expandir menu" : "Minimizar menu"}
           >
             <Menu className="size-5" />
@@ -381,103 +380,105 @@ export function AppShell({
         </div>
 
         <div className="min-h-0 flex-1 overflow-y-auto pr-1">
-        <div className="relative">
-          <button
-            type="button"
-            onClick={() => setWorkspaceMenuOpen((open) => !open)}
-            className="flex w-full items-center gap-3 rounded-xl border border-white/10 bg-white/10 px-3 py-2.5 text-left transition hover:bg-white/15"
-            aria-expanded={workspaceMenuOpen}
-          >
-            <span className="grid size-9 shrink-0 place-items-center rounded-lg bg-white/10">
-              {activeWorkspace ? (
-                <Building2 className="size-5" />
-              ) : (
-                <UserRound className="size-5" />
+          <div className="relative">
+            <button
+              type="button"
+              onClick={() => setWorkspaceMenuOpen((open) => !open)}
+              className="flex w-full items-center gap-3 rounded-xl border border-white/10 bg-white/10 px-3 py-2.5 text-left transition hover:bg-white/15"
+              aria-expanded={workspaceMenuOpen}
+            >
+              <span className="grid size-9 shrink-0 place-items-center rounded-lg bg-white/10">
+                {activeWorkspace ? (
+                  <Building2 className="size-5" />
+                ) : (
+                  <UserRound className="size-5" />
+                )}
+              </span>
+              {!sidebarCollapsed && (
+                <>
+                  <span className="min-w-0 flex-1">
+                    <span className="block truncate text-sm font-bold">
+                      {activeWorkspace?.name ?? "Pessoal"}
+                    </span>
+                    <span className="block text-[11px] text-white/55">
+                      {activeWorkspace
+                        ? "Workspace da empresa"
+                        : "Workspace pessoal"}
+                    </span>
+                  </span>
+                  <ChevronDown className="size-4 text-white/60" />
+                </>
               )}
-            </span>
-            {!sidebarCollapsed && (
-              <>
-                <span className="min-w-0 flex-1">
-                  <span className="block truncate text-sm font-bold">
-                    {activeWorkspace?.name ?? "Pessoal"}
-                  </span>
-                  <span className="block text-[11px] text-white/55">
-                    {activeWorkspace ? "Workspace da empresa" : "Workspace pessoal"}
-                  </span>
-                </span>
-                <ChevronDown className="size-4 text-white/60" />
-              </>
-            )}
-          </button>
+            </button>
 
-          {workspaceMenuOpen && !sidebarCollapsed && (
-            <div className="absolute left-0 right-0 top-[calc(100%+8px)] z-50 overflow-hidden rounded-xl border border-white/10 bg-slate-950 p-1.5 shadow-2xl">
-              <button
-                type="button"
-                onClick={() => {
-                  setWorkspaceId(null);
-                  setWorkspaceMenuOpen(false);
-                  setActiveTab("tasks");
-                }}
-                className={`flex w-full items-center gap-2 rounded-lg px-3 py-2 text-sm ${
-                  !workspaceId ? "bg-white/10" : "hover:bg-white/5"
-                }`}
-              >
-                <UserRound className="size-4" />
-                Pessoal
-              </button>
-              {workspaces.map((workspace) => (
+            {workspaceMenuOpen && !sidebarCollapsed && (
+              <div className="absolute left-0 right-0 top-[calc(100%+8px)] z-50 overflow-hidden rounded-xl border border-white/10 bg-slate-950 p-1.5 shadow-2xl">
                 <button
-                  key={workspace.id}
                   type="button"
                   onClick={() => {
-                    setWorkspaceId(workspace.id);
+                    setWorkspaceId(null);
                     setWorkspaceMenuOpen(false);
                     setActiveTab("tasks");
                   }}
                   className={`flex w-full items-center gap-2 rounded-lg px-3 py-2 text-sm ${
-                    workspaceId === workspace.id
-                      ? "bg-white/10"
-                      : "hover:bg-white/5"
+                    !workspaceId ? "bg-white/10" : "hover:bg-white/5"
                   }`}
                 >
-                  <Building2 className="size-4" />
-                  <span className="truncate">{workspace.name}</span>
+                  <UserRound className="size-4" />
+                  Pessoal
                 </button>
-              ))}
+                {workspaces.map((workspace) => (
+                  <button
+                    key={workspace.id}
+                    type="button"
+                    onClick={() => {
+                      setWorkspaceId(workspace.id);
+                      setWorkspaceMenuOpen(false);
+                      setActiveTab("tasks");
+                    }}
+                    className={`flex w-full items-center gap-2 rounded-lg px-3 py-2 text-sm ${
+                      workspaceId === workspace.id
+                        ? "bg-white/10"
+                        : "hover:bg-white/5"
+                    }`}
+                  >
+                    <Building2 className="size-4" />
+                    <span className="truncate">{workspace.name}</span>
+                  </button>
+                ))}
+                <button
+                  type="button"
+                  onClick={() => setCreateOpen(true)}
+                  className="mt-1 flex w-full items-center gap-2 rounded-lg border-t border-white/10 px-3 py-2.5 text-sm font-semibold text-blue-200 hover:bg-white/5"
+                >
+                  <Plus className="size-4" />
+                  Criar workspace
+                </button>
+              </div>
+            )}
+          </div>
+
+          {activeWorkspace && canManageWorkspace && (
+            <div className="mt-4">
+              {!sidebarCollapsed && (
+                <p className="mb-2 px-3 text-[10px] font-bold uppercase tracking-wider text-white/45">
+                  Administração
+                </p>
+              )}
               <button
                 type="button"
-                onClick={() => setCreateOpen(true)}
-                className="mt-1 flex w-full items-center gap-2 rounded-lg border-t border-white/10 px-3 py-2.5 text-sm font-semibold text-blue-200 hover:bg-white/5"
+                onClick={() => setActiveTab("admin")}
+                className={`flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-semibold transition ${
+                  activeTab === "admin"
+                    ? "bg-white text-blue-950"
+                    : "hover:bg-white/10"
+                }`}
               >
-                <Plus className="size-4" />
-                Criar workspace
+                <ShieldCheck className="size-5" />
+                {!sidebarCollapsed && "Painel administrativo"}
               </button>
             </div>
           )}
-        </div>
-
-        {activeWorkspace && canManageWorkspace && (
-          <div className="mt-4">
-            {!sidebarCollapsed && (
-              <p className="mb-2 px-3 text-[10px] font-bold uppercase tracking-wider text-white/45">
-                Administração
-              </p>
-            )}
-            <button
-              type="button"
-              onClick={() => setActiveTab("admin")}
-              className={`flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-semibold transition ${
-                activeTab === "admin"
-                  ? "bg-white text-blue-950"
-                  : "hover:bg-white/10"
-              }`}
-            >
-              <ShieldCheck className="size-5" />
-              {!sidebarCollapsed && "Painel administrativo"}
-            </button>
-          </div>
-        )}
         </div>
 
         <div className="relative mt-3 shrink-0">
@@ -493,7 +494,7 @@ export function AppShell({
               </button>
               <button
                 type="button"
-                onClick={onSignOut}
+                onClick={() => void disablePush().finally(onSignOut)}
                 className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-sm text-red-300 hover:bg-red-500/10"
               >
                 <LogOut className="size-4" />
@@ -515,7 +516,11 @@ export function AppShell({
           >
             <span className="grid size-9 shrink-0 place-items-center overflow-hidden rounded-full bg-blue-950/60">
               {avatarUrl ? (
-                <img src={avatarUrl} alt="" className="size-full object-cover" />
+                <img
+                  src={avatarUrl}
+                  alt=""
+                  className="size-full object-cover"
+                />
               ) : (
                 <UserRound className="size-5" />
               )}
@@ -523,8 +528,12 @@ export function AppShell({
             {!sidebarCollapsed && (
               <>
                 <span className="min-w-0 flex-1">
-                  <span className="block truncate text-sm font-semibold">{email}</span>
-                  <span className="block text-[11px] text-white/55">Conta ativa</span>
+                  <span className="block truncate text-sm font-semibold">
+                    {email}
+                  </span>
+                  <span className="block text-[11px] text-white/55">
+                    Conta ativa
+                  </span>
                 </span>
                 <ChevronDown className="size-4 text-white/60" />
               </>
@@ -539,8 +548,12 @@ export function AppShell({
         }`}
       >
         <div className="mx-auto max-w-5xl">
-          {activeTab !== "admin" && (
-            <div className="mx-auto mb-6 grid max-w-3xl grid-cols-3 rounded-xl bg-blue-950/50 p-1">
+          <div
+            className={`mx-auto mb-6 max-w-3xl items-center gap-2 ${
+              activeTab === "admin" ? "hidden" : "flex"
+            }`}
+          >
+            <div className="grid min-w-0 flex-1 grid-cols-3 rounded-xl bg-blue-950/50 p-1">
               <button
                 type="button"
                 onClick={() => setActiveTab("tasks")}
@@ -578,10 +591,23 @@ export function AppShell({
                 Pomodoro
               </button>
             </div>
-          )}
+            <button
+              type="button"
+              onClick={() => setActiveTab("faq")}
+              className={`grid size-11 shrink-0 place-items-center rounded-xl transition ${
+                activeTab === "faq"
+                  ? "bg-white text-blue-950"
+                  : "bg-blue-950/50 text-white/70 hover:text-white"
+              }`}
+              aria-label="Ajuda e perguntas frequentes"
+              title="Ajuda"
+            >
+              <CircleHelp className="size-5" />
+            </button>
+            <NotificationButton userId={userId} />
+          </div>
           {activeTab === "tasks" && tasks(workspaceId)}
-          {activeTab === "tickets" &&
-            tickets(workspaceId, canManageWorkspace)}
+          {activeTab === "tickets" && tickets(workspaceId, canManageWorkspace)}
           {activeTab === "pomodoro" && (
             <div className="mx-auto mt-4 flex w-full max-w-xl flex-col items-center rounded-3xl border border-white/10 bg-slate-950/35 p-6 shadow-2xl backdrop-blur-xl sm:p-8">
               <div className="mb-2 flex items-center gap-2 rounded-full bg-white/10 px-3 py-1 text-xs font-bold uppercase tracking-wider text-white/70">
@@ -664,6 +690,7 @@ export function AppShell({
               )}
             </div>
           )}
+          {activeTab === "faq" && <FaqPanel />}
           {activeTab === "account" && account(accountTarget)}
           {activeTab === "admin" && activeWorkspace && canManageWorkspace && (
             <div className="mx-auto mt-8 w-full max-w-3xl space-y-6">
@@ -680,7 +707,9 @@ export function AppShell({
                   </span>
                   <div>
                     <h2 className="font-bold">Membros</h2>
-                    <p className="text-xs text-white/60">{members.length} membros</p>
+                    <p className="text-xs text-white/60">
+                      {members.length} membros
+                    </p>
                   </div>
                 </div>
                 <div className="mb-5 grid gap-3 sm:grid-cols-[1fr_140px_auto]">
@@ -717,7 +746,9 @@ export function AppShell({
                       className="flex items-center justify-between gap-3 py-3"
                     >
                       <div className="min-w-0">
-                        <p className="truncate text-sm font-semibold">{member.email}</p>
+                        <p className="truncate text-sm font-semibold">
+                          {member.email}
+                        </p>
                         <p className="text-xs text-white/55">
                           {member.status === "invited" ? "Convidado" : "Ativo"}
                         </p>
@@ -740,7 +771,9 @@ export function AppShell({
             <div className="mb-5 flex items-center justify-between">
               <div>
                 <h2 className="text-lg font-bold">Criar workspace</h2>
-                <p className="text-sm text-white/60">Dê um nome para sua empresa.</p>
+                <p className="text-sm text-white/60">
+                  Dê um nome para sua empresa.
+                </p>
               </div>
               <button
                 type="button"
