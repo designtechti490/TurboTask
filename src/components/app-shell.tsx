@@ -62,6 +62,12 @@ interface WorkspaceMember {
   created_at: string;
 }
 
+interface WorkspaceDepartment {
+  id: string;
+  workspace_id: string;
+  name: string;
+}
+
 type ActiveTab = "tasks" | "tickets" | "pomodoro" | "account" | "admin" | "faq";
 
 export function AppShell({
@@ -90,6 +96,9 @@ export function AppShell({
   const [newWorkspaceName, setNewWorkspaceName] = useState("");
   const [creatingWorkspace, setCreatingWorkspace] = useState(false);
   const [members, setMembers] = useState<WorkspaceMember[]>([]);
+  const [departments, setDepartments] = useState<WorkspaceDepartment[]>([]);
+  const [newDepartmentName, setNewDepartmentName] = useState("");
+  const [savingDepartment, setSavingDepartment] = useState(false);
   const [inviteEmail, setInviteEmail] = useState("");
   const [inviteRole, setInviteRole] = useState<"admin" | "member">("member");
   const [savingInvite, setSavingInvite] = useState(false);
@@ -118,6 +127,10 @@ export function AppShell({
     .padStart(2, "0")}:${(pomodoroSecondsLeft % 60)
     .toString()
     .padStart(2, "0")}`;
+
+  const isWorkspaceOwner =
+    !!activeWorkspace &&
+    (activeWorkspace.owner_id === userId || currentMember?.role === "owner");
 
   useEffect(() => {
     const fetchWorkspaces = async () => {
@@ -242,6 +255,30 @@ export function AppShell({
     void fetchMembers();
   }, [workspaceId]);
 
+  useEffect(() => {
+    if (!workspaceId) return;
+
+    const fetchDepartments = async () => {
+      const { data, error } = await supabase
+        .from("workspace_departments")
+        .select("id,workspace_id,name")
+        .eq("workspace_id", workspaceId)
+        .order("name", { ascending: true });
+
+      if (error) {
+        toast("Erro ao carregar setores", {
+          description: error.message,
+          style: { background: "#7f1d1d", color: "white" },
+        });
+        return;
+      }
+
+      setDepartments((data ?? []) as WorkspaceDepartment[]);
+    };
+
+    void fetchDepartments();
+  }, [workspaceId]);
+
   const openAccount = (target: "profile" | "settings" | "integrations") => {
     setAccountTarget(target);
     setActiveTab("account");
@@ -338,6 +375,50 @@ export function AppShell({
     toast("Convite registrado", {
       description: `${normalizedEmail} foi adicionada à fila de membros.`,
     });
+  };
+
+  const addDepartment = async () => {
+    if (!workspaceId || !newDepartmentName.trim()) return;
+
+    setSavingDepartment(true);
+    const name = newDepartmentName.trim();
+    const { data, error } = await supabase
+      .from("workspace_departments")
+      .insert([{ workspace_id: workspaceId, name }])
+      .select("id,workspace_id,name")
+      .single();
+
+    if (error) {
+      toast("Não foi possível adicionar o setor", {
+        description: error.message,
+        style: { background: "#7f1d1d", color: "white" },
+      });
+      setSavingDepartment(false);
+      return;
+    }
+
+    setDepartments((previous) => [...previous, data as WorkspaceDepartment]);
+    setNewDepartmentName("");
+    setSavingDepartment(false);
+  };
+
+  const removeDepartment = async (departmentId: string) => {
+    const { error } = await supabase
+      .from("workspace_departments")
+      .delete()
+      .eq("id", departmentId);
+
+    if (error) {
+      toast("Não foi possível remover o setor", {
+        description: error.message,
+        style: { background: "#7f1d1d", color: "white" },
+      });
+      return;
+    }
+
+    setDepartments((previous) =>
+      previous.filter((department) => department.id !== departmentId),
+    );
   };
 
   return (
@@ -760,6 +841,52 @@ export function AppShell({
                   ))}
                 </div>
               </div>
+              {isWorkspaceOwner && (
+                <div className="rounded-2xl border border-white/10 bg-blue-950/70 p-6">
+                  <div className="mb-4">
+                    <h2 className="font-bold">Setores</h2>
+                    <p className="text-xs text-white/60">
+                      Cadastre os setores disponíveis na abertura e triagem de
+                      chamados.
+                    </p>
+                  </div>
+                  <div className="mb-4 flex gap-2">
+                    <Input
+                      value={newDepartmentName}
+                      onChange={(event) =>
+                        setNewDepartmentName(event.target.value)
+                      }
+                      placeholder="Ex.: Financeiro, RH, Infraestrutura"
+                      className="border-white/20 bg-white/5 text-white"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => void addDepartment()}
+                      disabled={savingDepartment || !newDepartmentName.trim()}
+                      className="h-9 shrink-0 rounded-md bg-white px-4 text-sm font-bold text-blue-950 disabled:opacity-50"
+                    >
+                      Adicionar
+                    </button>
+                  </div>
+                  <div className="divide-y divide-white/10">
+                    {departments.map((dept) => (
+                      <div
+                        key={dept.id}
+                        className="flex items-center justify-between py-2.5"
+                      >
+                        <span className="text-sm font-medium">{dept.name}</span>
+                        <button
+                          type="button"
+                          onClick={() => void removeDepartment(dept.id)}
+                          className="text-xs font-semibold text-red-300 hover:text-red-200"
+                        >
+                          Remover
+                        </button>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
             </div>
           )}
         </div>

@@ -17,6 +17,11 @@ interface TicketsPanelProps {
   canManageWorkspace: boolean;
 }
 
+interface WorkspaceDepartment {
+  id: string;
+  name: string;
+}
+
 export function TicketsPanel({
   userId,
   isIT,
@@ -24,10 +29,20 @@ export function TicketsPanel({
   canManageWorkspace,
 }: TicketsPanelProps) {
   const [tickets, setTickets] = useState<Ticket[]>([]);
-  const [sector, setSector] = useState<TicketSector | "">("");
+  const [sectorSelection, setSectorSelection] = useState<{
+    workspaceId: string | null;
+    sector: TicketSector | "";
+  }>({ workspaceId, sector: "" });
+  const sector =
+    sectorSelection.workspaceId === workspaceId ? sectorSelection.sector : "";
+  const setSector = (value: TicketSector | "") =>
+    setSectorSelection({ workspaceId, sector: value });
   const [priority, setPriority] = useState<TicketPriority | "">("");
   const [title, setTitle] = useState("");
   const [description, setDescription] = useState("");
+
+  const [departments, setDepartments] = useState<WorkspaceDepartment[]>([]);
+  const [loadingDepartments, setLoadingDepartments] = useState(false);
 
   useEffect(() => {
     const fetchTickets = async () => {
@@ -68,6 +83,43 @@ export function TicketsPanel({
 
     fetchTickets();
   }, [isIT, userId, workspaceId, canManageWorkspace]);
+
+  useEffect(() => {
+    if (!workspaceId) {
+      return;
+    }
+
+    let active = true;
+
+    const fetchDepartments = async () => {
+      setLoadingDepartments(true);
+      const { data, error } = await supabase
+        .from("workspace_departments")
+        .select("id,name")
+        .eq("workspace_id", workspaceId)
+        .order("name", { ascending: true });
+
+      if (!active) return;
+      setLoadingDepartments(false);
+
+      if (error) {
+        toast("Erro ao carregar setores", {
+          description: error.message,
+          style: { background: "#7f1d1d", color: "white" },
+        });
+        setDepartments([]);
+        return;
+      }
+
+      setDepartments((data ?? []) as WorkspaceDepartment[]);
+    };
+
+    void fetchDepartments();
+
+    return () => {
+      active = false;
+    };
+  }, [workspaceId]);
 
   const createTicket = async () => {
     if (!title.trim() || !description.trim() || !sector || !priority) return;
@@ -168,6 +220,8 @@ export function TicketsPanel({
         onTitleChange={setTitle}
         sector={sector}
         onSectorChange={setSector}
+        departments={workspaceId ? departments : []}
+        loadingDepartments={!!workspaceId && loadingDepartments}
         priority={priority}
         onPriorityChange={setPriority}
         description={description}

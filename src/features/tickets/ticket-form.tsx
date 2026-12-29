@@ -3,10 +3,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import {
-  RadioGroup,
-  RadioGroupItem,
-} from "@/components/ui/radio-group";
+import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import {
   Select,
   SelectContent,
@@ -24,6 +21,8 @@ interface TicketFormProps {
   onTitleChange: (value: string) => void;
   sector: TicketSector | "";
   onSectorChange: (value: TicketSector | "") => void;
+  departments: DepartmentOption[];
+  loadingDepartments?: boolean;
   priority: TicketPriority | "";
   onPriorityChange: (value: TicketPriority | "") => void;
   description: string;
@@ -32,11 +31,18 @@ interface TicketFormProps {
   ticketCount: number;
 }
 
+export interface DepartmentOption {
+  id: string;
+  name: string;
+}
+
 export function TicketForm({
   title,
   onTitleChange,
   sector,
   onSectorChange,
+  departments,
+  loadingDepartments,
   priority,
   onPriorityChange,
   description,
@@ -62,18 +68,31 @@ export function TicketForm({
         <Select
           value={sector}
           onValueChange={(value) => onSectorChange(value as TicketSector)}
+          disabled={loadingDepartments}
         >
-          <SelectTrigger className="w-full max-w-48 font-bold text-white">
-            <SelectValue placeholder="Setor do incidente" />
+          <SelectTrigger className="w-full max-w-60 font-bold text-white">
+            <SelectValue
+              placeholder={
+                loadingDepartments
+                  ? "Carregando setores..."
+                  : "Setor do incidente"
+              }
+            />
           </SelectTrigger>
           <SelectContent>
             <SelectGroup>
               <SelectLabel>Setor</SelectLabel>
-              <SelectItem value="manutencao">Manutenção</SelectItem>
-              <SelectItem value="rh">RH</SelectItem>
-              <SelectItem value="administrativo">Administração</SelectItem>
-              <SelectItem value="diretoria">Diretoria</SelectItem>
-              <SelectItem value="recepcao">Recepção</SelectItem>
+              {departments.length > 0 ? (
+                departments.map((department) => (
+                  <SelectItem key={department.id} value={department.name}>
+                    {department.name}
+                  </SelectItem>
+                ))
+              ) : (
+                <SelectItem value="__empty" disabled>
+                  Nenhum setor cadastrado neste workspace
+                </SelectItem>
+              )}
             </SelectGroup>
           </SelectContent>
         </Select>
@@ -83,9 +102,7 @@ export function TicketForm({
           onValueChange={(value) => onPriorityChange(value as TicketPriority)}
           className="m-4 flex flex-col gap-3 font-bold text-white sm:flex-row sm:flex-wrap sm:gap-6"
         >
-          <span className="mb-1 text-sm sm:text-base">
-            Qual a prioridade?
-          </span>
+          <span className="mb-1 text-sm sm:text-base">Qual a prioridade?</span>
           <div className="flex items-center gap-2">
             <RadioGroupItem
               value="baixa"
