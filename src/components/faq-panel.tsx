@@ -28,7 +28,7 @@ const QUESTIONS = [
 export function FaqPanel() {
   return (
     <div className="mx-auto w-full max-w-3xl space-y-3">
-      <h1 className="text-2xl font-bold">Perguntas frequentes</h1>
+      <h2 className="text-2xl font-bold">Perguntas frequentes</h2>
       {QUESTIONS.map(({ question, answer }) => (
         <details
           key={question}

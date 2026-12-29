@@ -23,26 +23,6 @@ interface AppFooterProps {
   onAccountClick: (target: "profile" | "settings") => void;
 }
 
-function ComingSoonLink({
-  icon: Icon,
-  label,
-}: {
-  icon: typeof UserRound;
-  label: string;
-}) {
-  return (
-    <span
-      aria-disabled="true"
-      className="inline-flex items-center gap-2 text-sm text-slate-500"
-      title="Disponível em breve"
-    >
-      <Icon aria-hidden="true" className="size-4" />
-      {label}
-      <span className="text-[10px] uppercase tracking-wider">Em breve</span>
-    </span>
-  );
-}
-
 export function AppFooter({ onAccountClick }: AppFooterProps) {
   return (
     <footer className="mt-12 w-full border-y border-white/10 bg-slate-900/70 shadow-2xl shadow-blue-950/20 backdrop-blur-md">
@@ -76,10 +56,7 @@ export function AppFooter({ onAccountClick }: AppFooterProps) {
                     href={href}
                     className="inline-flex items-center gap-2 text-sm font-medium text-slate-300 transition-colors hover:text-white focus-visible:rounded-sm focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-blue-400"
                   >
-                    <Icon
-                      aria-hidden="true"
-                      className="size-4 text-blue-300"
-                    />
+                    <Icon aria-hidden="true" className="size-4 text-blue-300" />
                     {label}
                   </a>
                 </li>
@@ -101,10 +78,7 @@ export function AppFooter({ onAccountClick }: AppFooterProps) {
                     }
                     className="inline-flex items-center gap-2 text-sm font-medium text-slate-300 transition-colors hover:text-white focus-visible:rounded-sm focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-blue-400"
                   >
-                    <Icon
-                      aria-hidden="true"
-                      className="size-4 text-blue-300"
-                    />
+                    <Icon aria-hidden="true" className="size-4 text-blue-300" />
                     {label}
                   </button>
                 </li>
@@ -118,10 +92,16 @@ export function AppFooter({ onAccountClick }: AppFooterProps) {
             </h2>
             <ul className="mt-3 space-y-3">
               <li>
-                <ComingSoonLink
-                  icon={CircleHelp}
-                  label="Central de ajuda / FAQ"
-                />
+                <a
+                  href="#faq"
+                  className="inline-flex items-center gap-2 text-sm font-medium text-slate-300 transition-colors hover:text-white focus-visible:rounded-sm focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-blue-400"
+                >
+                  <CircleHelp
+                    aria-hidden="true"
+                    className="size-4 text-blue-300"
+                  />
+                  Central de ajuda / FAQ
+                </a>
               </li>
             </ul>
           </nav>

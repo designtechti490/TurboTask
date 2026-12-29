@@ -15,6 +15,7 @@ import {
 import previewGif from "../../../github/preview.gif";
 import { Button } from "@/components/ui/button";
 import { AppFooter } from "@/components/app-footer";
+import { FaqPanel } from "@/components/faq-panel";
 import { MacWindowFrame } from "@/features/landing/mac-window-frame";
 
 interface LandingPageProps {
@@ -122,6 +123,9 @@ export function LandingPage({ onEnter, onAccountEnter }: LandingPageProps) {
           </a>
           <a className="transition hover:text-blue-300" href="#planos">
             Planos
+          </a>
+          <a className="transition hover:text-blue-300" href="#faq">
+            FAQ
           </a>
         </nav>
         <Button
@@ -404,6 +408,13 @@ export function LandingPage({ onEnter, onAccountEnter }: LandingPageProps) {
             disponíveis e essas regras não são aplicadas no app.
           </p>
         </div>
+      </section>
+
+      <section
+        id="faq"
+        className="scroll-mt-8 px-5 py-20 sm:px-8 sm:py-24 lg:px-12"
+      >
+        <FaqPanel />
       </section>
 
       <AppFooter onAccountClick={onAccountEnter} />
