@@ -50,52 +50,54 @@ const steps = [
 const plans = [
   {
     name: "Free",
-    description: "Para começar a organizar sua rotina.",
+    description: "Para organizar sua rotina pessoal com tarefas e foco.",
     price: "Grátis",
     priceNote: "sem mensalidade",
     highlighted: false,
     features: [
-      { label: "1 usuário", included: true },
-      { label: "Acesso pela web", included: true },
-      { label: "Apps para desktop e celular", included: false },
-      { label: "Chamados", included: false },
+      { label: "Tarefas ilimitadas com Drag & Drop", included: true },
+      { label: "Pomodoro completo", included: true },
+      { label: "Web + Mobile Android", included: true },
+      { label: "Workspace pessoal (1 usuário)", included: true },
+      { label: "Notificações push básicas", included: true },
+      { label: "Chamados (Tickets)", included: false },
+      { label: "Anexos (imagens e documentos)", included: false },
+      { label: "Setores e gestão de equipe", included: false },
     ],
   },
   {
-    name: "Start",
-    description: "Mais espaço para sua rotina de trabalho.",
-    price: "R$ 14,90",
-    priceNote: "/ mês",
-    highlighted: false,
-    features: [
-      { label: "10 usuários", included: true },
-      { label: "Acesso pela web", included: true },
-      { label: "Apps para desktop e celular", included: false },
-      { label: "Chamados", included: false },
-    ],
-  },
-  {
-    name: "Plus",
-    description: "Mais liberdade, em todos os seus dispositivos.",
-    price: "R$ 29,90",
-    priceNote: "/ mês",
+    name: "Pro",
+    description: "Para profissionais e pequenas equipes com operação ativa.",
+    price: "R$ 29",
+    priceNote: "/ mês (ou R$ 290/ano)",
     highlighted: true,
     features: [
-      { label: "100 usuários", included: true },
-      { label: "Web, desktop e celular", included: true },
-      { label: "Chamados", included: false },
+      { label: "Tarefas ilimitadas com Drag & Drop", included: true },
+      { label: "Pessoal + até 1 workspace empresarial", included: true },
+      { label: "Até 5 membros por workspace", included: true },
+      { label: "Até 3 setores personalizados", included: true },
+      { label: "Papéis owner e member", included: true },
+      { label: "Chamados ilimitados com prioridade", included: true },
+      { label: "Anexos (imagens e docs até 10 MB)", included: true },
+      { label: "Web, Desktop e celular", included: true },
+      { label: "1 integração / MCP", included: true },
     ],
   },
   {
-    name: "Empresarial",
-    description: "Recursos para organizar e atender sua equipe.",
-    price: "R$ 79,90",
-    priceNote: "/ mês",
+    name: "Business",
+    description: "Governança completa para empresas com múltiplos setores.",
+    price: "R$ 79",
+    priceNote: "/ mês base (ou R$ 790/ano)",
     highlighted: false,
     features: [
-      { label: "Até 500 usuários incluídos", included: true },
-      { label: "Web, desktop e celular", included: true },
-      { label: "Chamados para a equipe", included: true },
+      { label: "Workspaces ilimitados", included: true },
+      { label: "Até 20 membros (+R$ 9/membro extra)", included: true },
+      { label: "Setores ilimitados (exclusivo do owner)", included: true },
+      { label: "Papéis completos (owner, admin e member)", included: true },
+      { label: "Chamados ilimitados com fila por setor", included: true },
+      { label: "Anexos com maior cota de storage", included: true },
+      { label: "Web, desktop (.NET) e celular", included: true },
+      { label: "Prioridade em integrações / MCP", included: true },
     ],
   },
 ];
@@ -308,12 +310,12 @@ export function LandingPage({ onEnter, onAccountEnter }: LandingPageProps) {
             <DownloadCard
               icon={Monitor}
               title="Aplicativo para desktop"
-              description="Previsto para os planos Plus e Empresarial."
+              description="Previsto para os planos Pro e Business."
             />
             <DownloadCard
               icon={Smartphone}
               title="Aplicativo para celular"
-              description="Previsto para os planos Plus e Empresarial."
+              description="Disponível para todos os planos (Android)."
             />
           </div>
         </div>
@@ -335,12 +337,12 @@ export function LandingPage({ onEnter, onAccountEnter }: LandingPageProps) {
               </span>
             </h2>
             <p className="mt-4 text-base leading-7 text-slate-300">
-              Escolha o nível de recursos ideal para sua rotina ou para sua
-              equipe.
+              Comece grátis com tarefas ilimitadas e evolua quando sua empresa
+              precisar de workspaces, setores e chamados.
             </p>
           </div>
 
-          <div className="mx-auto mt-12 grid max-w-7xl gap-4 md:grid-cols-2 xl:grid-cols-4">
+          <div className="mx-auto mt-12 grid max-w-6xl gap-5 md:grid-cols-2 lg:grid-cols-3">
             {plans.map((plan) => (
               <article
                 key={plan.name}

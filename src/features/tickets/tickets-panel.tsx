@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import { supabase } from "@/lib/supabase";
+import { canUseFeature, PLAN_LIMITS, type PlanTier } from "@/lib/plans";
 import { TicketForm } from "@/features/tickets/ticket-form";
 import { TicketList } from "@/features/tickets/ticket-list";
 import type {
@@ -15,6 +16,7 @@ interface TicketsPanelProps {
   isIT: boolean;
   workspaceId: string | null;
   canManageWorkspace: boolean;
+  plan?: PlanTier;
 }
 
 interface WorkspaceDepartment {
@@ -27,6 +29,7 @@ export function TicketsPanel({
   isIT,
   workspaceId,
   canManageWorkspace,
+  plan = "free",
 }: TicketsPanelProps) {
   const [tickets, setTickets] = useState<Ticket[]>([]);
   const [sectorSelection, setSectorSelection] = useState<{
@@ -44,7 +47,13 @@ export function TicketsPanel({
   const [departments, setDepartments] = useState<WorkspaceDepartment[]>([]);
   const [loadingDepartments, setLoadingDepartments] = useState(false);
 
+  const ticketsAllowed = !!workspaceId && canUseFeature(plan, "tickets");
+
   useEffect(() => {
+    if (!ticketsAllowed) {
+      return;
+    }
+
     const fetchTickets = async () => {
       const canViewAll = isIT || (!!workspaceId && canManageWorkspace);
       let ticketsQuery = supabase.from("tickets").select("*");
@@ -82,10 +91,10 @@ export function TicketsPanel({
     };
 
     fetchTickets();
-  }, [isIT, userId, workspaceId, canManageWorkspace]);
+  }, [isIT, userId, workspaceId, canManageWorkspace, ticketsAllowed]);
 
   useEffect(() => {
-    if (!workspaceId) {
+    if (!workspaceId || !ticketsAllowed) {
       return;
     }
 
@@ -119,7 +128,28 @@ export function TicketsPanel({
     return () => {
       active = false;
     };
-  }, [workspaceId]);
+  }, [workspaceId, ticketsAllowed]);
+
+  if (!ticketsAllowed) {
+    return (
+      <div className="mx-auto flex w-full max-w-2xl flex-col items-center rounded-2xl border border-white/15 bg-blue-950/80 p-8 text-center shadow-2xl">
+        <h2 className="text-xl font-black text-white">
+          Chamados disponíveis nos planos Pro e Business
+        </h2>
+        <p className="mt-2 max-w-md text-sm text-blue-100/80">
+          {workspaceId
+            ? `O workspace atual está no plano ${PLAN_LIMITS[plan].label}. Faça upgrade para abrir e gerenciar chamados por setor.`
+            : "No workspace pessoal (Free) você tem tarefas ilimitadas e Pomodoro. Para chamados, selecione um workspace empresarial Pro ou Business."}
+        </p>
+        <a
+          href="/#planos"
+          className="mt-5 inline-flex h-10 items-center justify-center rounded-xl bg-white px-5 text-sm font-bold text-blue-950 transition hover:bg-blue-100"
+        >
+          Ver planos
+        </a>
+      </div>
+    );
+  }
 
   const createTicket = async () => {
     if (!title.trim() || !description.trim() || !sector || !priority) return;

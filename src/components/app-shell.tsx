@@ -21,6 +21,14 @@ import { toast } from "sonner";
 import { Input } from "@/components/ui/input";
 import { supabase } from "@/lib/supabase";
 import {
+  PLAN_LIMITS,
+  canAddDepartment,
+  canUseFeature,
+  getEffectivePlan,
+  type PlanTier,
+  type WorkspaceSubscription,
+} from "@/lib/plans";
+import {
   TomatoPomodoro,
   playPomodoroAlarm,
   playPomodoroTick,
@@ -43,6 +51,7 @@ interface AppShellProps {
   tickets: (
     workspaceId: string | null,
     canManageWorkspace: boolean,
+    plan?: PlanTier,
   ) => ReactNode;
   account: (target?: "profile" | "settings" | "integrations") => ReactNode;
 }
@@ -95,8 +104,28 @@ export function AppShell({
   const [createOpen, setCreateOpen] = useState(false);
   const [newWorkspaceName, setNewWorkspaceName] = useState("");
   const [creatingWorkspace, setCreatingWorkspace] = useState(false);
-  const [members, setMembers] = useState<WorkspaceMember[]>([]);
-  const [departments, setDepartments] = useState<WorkspaceDepartment[]>([]);
+  const [membersState, setMembersState] = useState<{
+    workspaceId: string;
+    members: WorkspaceMember[];
+  } | null>(null);
+  const members =
+    membersState?.workspaceId === workspaceId ? membersState.members : [];
+  const [departmentsState, setDepartmentsState] = useState<{
+    workspaceId: string;
+    departments: WorkspaceDepartment[];
+  } | null>(null);
+  const departments =
+    departmentsState?.workspaceId === workspaceId
+      ? departmentsState.departments
+      : [];
+  const [subscriptionState, setSubscriptionState] = useState<{
+    workspaceId: string;
+    subscription: WorkspaceSubscription | null;
+  } | null>(null);
+  const subscription =
+    subscriptionState?.workspaceId === workspaceId
+      ? subscriptionState.subscription
+      : null;
   const [newDepartmentName, setNewDepartmentName] = useState("");
   const [savingDepartment, setSavingDepartment] = useState(false);
   const [inviteEmail, setInviteEmail] = useState("");
@@ -131,6 +160,19 @@ export function AppShell({
   const isWorkspaceOwner =
     !!activeWorkspace &&
     (activeWorkspace.owner_id === userId || currentMember?.role === "owner");
+
+  const effectivePlan: PlanTier = workspaceId
+    ? getEffectivePlan(subscription)
+    : "free";
+  const canUseTickets =
+    !!workspaceId && canUseFeature(effectivePlan, "tickets");
+  const departmentLimit = workspaceId
+    ? (subscription?.department_limit ??
+      PLAN_LIMITS[effectivePlan].maxDepartments)
+    : 0;
+  const canCreateDepartment =
+    isWorkspaceOwner &&
+    canAddDepartment(effectivePlan, departments.length, departmentLimit);
 
   useEffect(() => {
     const fetchWorkspaces = async () => {
@@ -225,12 +267,16 @@ export function AppShell({
   useEffect(() => {
     if (!workspaceId) return;
 
+    let active = true;
+
     const fetchMembers = async () => {
       const { data, error } = await supabase
         .from("workspace_members")
         .select("workspace_id,user_id,email,role,status,created_at")
         .eq("workspace_id", workspaceId)
         .order("created_at", { ascending: true });
+
+      if (!active) return;
 
       if (error) {
         toast("Erro ao carregar membros", {
@@ -240,8 +286,9 @@ export function AppShell({
         return;
       }
 
-      setMembers(
-        (data ?? []).map((member, index) => ({
+      setMembersState({
+        workspaceId,
+        members: (data ?? []).map((member, index) => ({
           id: `${member.workspace_id}-${member.email}-${index}`,
           user_id: member.user_id,
           email: member.email,
@@ -249,14 +296,20 @@ export function AppShell({
           status: member.status,
           created_at: member.created_at,
         })),
-      );
+      });
     };
 
     void fetchMembers();
+
+    return () => {
+      active = false;
+    };
   }, [workspaceId]);
 
   useEffect(() => {
     if (!workspaceId) return;
+
+    let active = true;
 
     const fetchDepartments = async () => {
       const { data, error } = await supabase
@@ -264,6 +317,8 @@ export function AppShell({
         .select("id,workspace_id,name")
         .eq("workspace_id", workspaceId)
         .order("name", { ascending: true });
+
+      if (!active) return;
 
       if (error) {
         toast("Erro ao carregar setores", {
@@ -273,10 +328,38 @@ export function AppShell({
         return;
       }
 
-      setDepartments((data ?? []) as WorkspaceDepartment[]);
+      setDepartmentsState({
+        workspaceId,
+        departments: (data ?? []) as WorkspaceDepartment[],
+      });
+    };
+
+    const fetchSubscription = async () => {
+      const { data, error } = await supabase
+        .from("workspace_subscriptions")
+        .select(
+          "workspace_id,plan,status,member_limit,department_limit,storage_limit_mb,current_period_end",
+        )
+        .eq("workspace_id", workspaceId)
+        .maybeSingle();
+
+      if (!active) return;
+      if (error) {
+        return;
+      }
+
+      setSubscriptionState({
+        workspaceId,
+        subscription: (data as WorkspaceSubscription | null) ?? null,
+      });
     };
 
     void fetchDepartments();
+    void fetchSubscription();
+
+    return () => {
+      active = false;
+    };
   }, [workspaceId]);
 
   const openAccount = (target: "profile" | "settings" | "integrations") => {
@@ -359,17 +442,20 @@ export function AppShell({
       return;
     }
 
-    setMembers((previous) => [
-      ...previous,
-      {
-        id: `${workspaceId}-${normalizedEmail}`,
-        user_id: null,
-        email: normalizedEmail,
-        role: inviteRole,
-        status: "active",
-        created_at: new Date().toISOString(),
-      },
-    ]);
+    setMembersState((previous) => ({
+      workspaceId,
+      members: [
+        ...(previous?.workspaceId === workspaceId ? previous.members : []),
+        {
+          id: `${workspaceId}-${normalizedEmail}`,
+          user_id: null,
+          email: normalizedEmail,
+          role: inviteRole,
+          status: "active",
+          created_at: new Date().toISOString(),
+        },
+      ],
+    }));
     setInviteEmail("");
     setSavingInvite(false);
     toast("Convite registrado", {
@@ -379,6 +465,17 @@ export function AppShell({
 
   const addDepartment = async () => {
     if (!workspaceId || !newDepartmentName.trim()) return;
+
+    if (!canCreateDepartment) {
+      toast("Limite de setores atingido", {
+        description:
+          effectivePlan === "free"
+            ? "O plano Free não permite setores. Faça upgrade para o Pro ou Business."
+            : `Seu plano permite até ${departmentLimit} setores neste workspace.`,
+        style: { background: "#7f1d1d", color: "white" },
+      });
+      return;
+    }
 
     setSavingDepartment(true);
     const name = newDepartmentName.trim();
@@ -397,7 +494,13 @@ export function AppShell({
       return;
     }
 
-    setDepartments((previous) => [...previous, data as WorkspaceDepartment]);
+    setDepartmentsState((previous) => ({
+      workspaceId,
+      departments: [
+        ...(previous?.workspaceId === workspaceId ? previous.departments : []),
+        data as WorkspaceDepartment,
+      ],
+    }));
     setNewDepartmentName("");
     setSavingDepartment(false);
   };
@@ -416,9 +519,16 @@ export function AppShell({
       return;
     }
 
-    setDepartments((previous) =>
-      previous.filter((department) => department.id !== departmentId),
-    );
+    if (!workspaceId) return;
+    setDepartmentsState((previous) => ({
+      workspaceId,
+      departments:
+        previous?.workspaceId === workspaceId
+          ? previous.departments.filter(
+              (department) => department.id !== departmentId,
+            )
+          : [],
+    }));
   };
 
   return (
@@ -483,7 +593,7 @@ export function AppShell({
                     </span>
                     <span className="block text-[11px] text-white/55">
                       {activeWorkspace
-                        ? "Workspace da empresa"
+                        ? `Workspace da empresa · ${PLAN_LIMITS[effectivePlan].label}`
                         : "Workspace pessoal"}
                     </span>
                   </span>
@@ -649,15 +759,32 @@ export function AppShell({
               </button>
               <button
                 type="button"
-                onClick={() => setActiveTab("tickets")}
+                onClick={() => {
+                  if (!canUseTickets) {
+                    toast("Chamados disponíveis a partir do plano Pro", {
+                      description: workspaceId
+                        ? "Faça upgrade do workspace para abrir chamados."
+                        : "Selecione um workspace empresarial Pro ou Business.",
+                    });
+                    return;
+                  }
+                  setActiveTab("tickets");
+                }}
                 className={`flex items-center justify-center gap-2 rounded-lg py-2 text-sm font-bold transition ${
                   activeTab === "tickets"
                     ? "bg-white text-blue-950 shadow"
-                    : "text-white/70 hover:text-white"
+                    : canUseTickets
+                      ? "text-white/70 hover:text-white"
+                      : "cursor-not-allowed text-white/35"
                 }`}
               >
                 <Inbox className="size-4" />
                 Chamados
+                {!canUseTickets && (
+                  <span className="rounded bg-white/10 px-1.5 py-0.5 text-[10px] font-extrabold uppercase text-blue-100">
+                    Pro
+                  </span>
+                )}
               </button>
               <button
                 type="button"
@@ -688,7 +815,8 @@ export function AppShell({
             </button>
           </div>
           {activeTab === "tasks" && tasks(workspaceId)}
-          {activeTab === "tickets" && tickets(workspaceId, canManageWorkspace)}
+          {activeTab === "tickets" &&
+            tickets(workspaceId, canManageWorkspace, effectivePlan)}
           {activeTab === "pomodoro" && (
             <div className="mx-auto mt-4 flex w-full max-w-xl flex-col items-center rounded-3xl border border-white/10 bg-slate-950/35 p-6 shadow-2xl backdrop-blur-xl sm:p-8">
               <div className="mb-2 flex items-center gap-2 rounded-full bg-white/10 px-3 py-1 text-xs font-bold uppercase tracking-wider text-white/70">
@@ -843,12 +971,17 @@ export function AppShell({
               </div>
               {isWorkspaceOwner && (
                 <div className="rounded-2xl border border-white/10 bg-blue-950/70 p-6">
-                  <div className="mb-4">
-                    <h2 className="font-bold">Setores</h2>
-                    <p className="text-xs text-white/60">
-                      Cadastre os setores disponíveis na abertura e triagem de
-                      chamados.
-                    </p>
+                  <div className="mb-4 flex items-center justify-between gap-2">
+                    <div>
+                      <h2 className="font-bold">Setores</h2>
+                      <p className="text-xs text-white/60">
+                        Cadastre os setores disponíveis na abertura e triagem de
+                        chamados.
+                      </p>
+                    </div>
+                    <span className="rounded-full bg-white/10 px-3 py-1 text-xs font-bold">
+                      {departments.length} / {departmentLimit ?? "∞"}
+                    </span>
                   </div>
                   <div className="mb-4 flex gap-2">
                     <Input
@@ -862,7 +995,11 @@ export function AppShell({
                     <button
                       type="button"
                       onClick={() => void addDepartment()}
-                      disabled={savingDepartment || !newDepartmentName.trim()}
+                      disabled={
+                        savingDepartment ||
+                        !newDepartmentName.trim() ||
+                        !canCreateDepartment
+                      }
                       className="h-9 shrink-0 rounded-md bg-white px-4 text-sm font-bold text-blue-950 disabled:opacity-50"
                     >
                       Adicionar

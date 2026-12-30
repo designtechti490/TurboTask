@@ -10,9 +10,9 @@ import { TicketsPanel } from "@/features/tickets/tickets-panel";
 function App() {
   const auth = useAuth();
   const [showAuth, setShowAuth] = useState(false);
-  const [initialTab, setInitialTab] = useState<
-    "tasks" | "tickets" | "account"
-  >("tasks");
+  const [initialTab, setInitialTab] = useState<"tasks" | "tickets" | "account">(
+    "tasks",
+  );
   const [accountTarget, setAccountTarget] = useState<
     "profile" | "settings" | "integrations" | undefined
   >();
@@ -58,21 +58,22 @@ function App() {
       tasks={(workspaceId) => (
         <TasksPanel userId={user.id} workspaceId={workspaceId} />
       )}
-      tickets={(workspaceId, canManageWorkspace) => (
+      tickets={(workspaceId, canManageWorkspace, plan) => (
         <TicketsPanel
           userId={user.id}
           isIT={isIT}
           workspaceId={workspaceId}
           canManageWorkspace={canManageWorkspace}
+          plan={plan}
         />
       )}
-      account={(target) =>
+      account={(target) => (
         <AccountPanel
           user={user}
           avatarUrl={auth.avatarUrl}
           target={target ?? accountTarget}
         />
-      }
+      )}
     />
   );
 }
