@@ -277,14 +277,20 @@ export function LandingPage({ onEnter, onAccountEnter }: LandingPageProps) {
                 </span>
               </h2>
               <p className="mt-4 text-base leading-7 text-slate-400">
-                A versão web já está disponível. Aplicativos para computador e
-                celular estão nos planos.
+                As versões web e mobile já estão disponíveis. Aplicativo para
+                computador somente nos planos pagos.
               </p>
             </div>
-            <span className="inline-flex w-fit items-center gap-2 rounded-full border border-emerald-400/20 bg-emerald-400/10 px-4 py-2 text-sm font-bold text-emerald-300">
-              <span className="size-2 rounded-full bg-emerald-400" />
-              Web disponível
-            </span>
+            <div className="flex flex-wrap justify-end gap-3">
+              <span className="inline-flex w-fit items-center gap-2 rounded-full border border-emerald-400/20 bg-emerald-400/10 px-4 py-2 text-sm font-bold text-emerald-300">
+                <span className="size-2 rounded-full bg-emerald-400" />
+                Web disponível
+              </span>
+              <span className="inline-flex w-fit items-center gap-2 rounded-full border border-emerald-400/20 bg-emerald-400/10 px-4 py-2 text-sm font-bold text-emerald-300">
+                <span className="size-2 rounded-full bg-emerald-400" />
+                Android disponível
+              </span>
+            </div>
           </div>
 
           <div className="mt-10 grid gap-4 md:grid-cols-3">
