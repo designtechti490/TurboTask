@@ -98,6 +98,9 @@ export function AppShell({
   const [workspaceId, setWorkspaceId] = useState<string | null>(null);
   const [workspaceMenuOpen, setWorkspaceMenuOpen] = useState(false);
   const [accountMenuOpen, setAccountMenuOpen] = useState(false);
+  const [isMobile, setIsMobile] = useState(
+    () => typeof window !== "undefined" && window.innerWidth <= 425,
+  );
   const [sidebarCollapsed, setSidebarCollapsed] = useState(
     () => typeof window !== "undefined" && window.innerWidth < 768,
   );
@@ -196,6 +199,8 @@ export function AppShell({
 
   useEffect(() => {
     const handleResize = () => {
+      const mobile = window.innerWidth <= 425;
+      setIsMobile(mobile);
       if (window.innerWidth < 768) setSidebarCollapsed(true);
     };
     window.addEventListener("resize", handleResize);
@@ -366,6 +371,7 @@ export function AppShell({
     setAccountTarget(target);
     setActiveTab("account");
     setAccountMenuOpen(false);
+    if (isMobile) setSidebarCollapsed(true);
   };
 
   const createWorkspace = async () => {
@@ -413,6 +419,7 @@ export function AppShell({
     setCreateOpen(false);
     setWorkspaceMenuOpen(false);
     setCreatingWorkspace(false);
+    if (isMobile) setSidebarCollapsed(true);
     toast("Workspace criado", {
       description: `${workspace.name} está pronto para uso.`,
     });
@@ -533,14 +540,24 @@ export function AppShell({
 
   return (
     <main className="flex min-h-screen bg-linear-to-br from-blue-600 via-indigo-600 to-purple-600 text-white">
+      {isMobile && !sidebarCollapsed && (
+        <div
+          className="fixed inset-0 z-30 bg-slate-950/60 backdrop-blur-sm"
+          onClick={() => setSidebarCollapsed(true)}
+          aria-hidden="true"
+        />
+      )}
+
       <aside
-        className={`fixed inset-y-0 left-0 z-40 flex flex-col overflow-hidden border-r border-white/10 bg-slate-950/35 py-5 backdrop-blur-xl transition-[width] duration-200 ${
-          sidebarCollapsed ? "w-20 px-2" : "w-72 px-4"
+        className={`fixed inset-y-0 left-0 z-40 flex flex-col overflow-hidden border-r border-white/10 bg-slate-950/90 py-5 backdrop-blur-xl transition-transform duration-200 min-[426px]:bg-slate-950/35 min-[426px]:transition-[width] ${
+          sidebarCollapsed
+            ? "w-72 -translate-x-full px-4 min-[426px]:w-20 min-[426px]:translate-x-0 min-[426px]:px-2"
+            : "w-72 translate-x-0 px-4 shadow-2xl min-[426px]:shadow-none"
         }`}
       >
         <div
           className={`mb-5 flex min-h-10 items-center gap-2 ${
-            sidebarCollapsed ? "justify-center" : ""
+            sidebarCollapsed ? "min-[426px]:justify-center" : ""
           }`}
         >
           <button
@@ -554,12 +571,15 @@ export function AppShell({
             }
             title={sidebarCollapsed ? "Expandir menu" : "Minimizar menu"}
           >
-            <Menu className="size-5" />
+            {isMobile ? <X className="size-5" /> : <Menu className="size-5" />}
           </button>
-          {!sidebarCollapsed && (
+          {(!sidebarCollapsed || isMobile) && (
             <button
               type="button"
-              onClick={() => setActiveTab("tasks")}
+              onClick={() => {
+                setActiveTab("tasks");
+                if (isMobile) setSidebarCollapsed(true);
+              }}
               className="flex min-w-0 items-center gap-2 px-1 text-left"
             >
               <span className="text-2xl">✅</span>
@@ -585,7 +605,7 @@ export function AppShell({
                   <UserRound className="size-5" />
                 )}
               </span>
-              {!sidebarCollapsed && (
+              {(!sidebarCollapsed || isMobile) && (
                 <>
                   <span className="min-w-0 flex-1">
                     <span className="block truncate text-sm font-bold">
@@ -602,7 +622,7 @@ export function AppShell({
               )}
             </button>
 
-            {workspaceMenuOpen && !sidebarCollapsed && (
+            {workspaceMenuOpen && (!sidebarCollapsed || isMobile) && (
               <div className="absolute left-0 right-0 top-[calc(100%+8px)] z-50 overflow-hidden rounded-xl border border-white/10 bg-slate-950 p-1.5 shadow-2xl">
                 <button
                   type="button"
@@ -610,6 +630,7 @@ export function AppShell({
                     setWorkspaceId(null);
                     setWorkspaceMenuOpen(false);
                     setActiveTab("tasks");
+                    if (isMobile) setSidebarCollapsed(true);
                   }}
                   className={`flex w-full items-center gap-2 rounded-lg px-3 py-2 text-sm ${
                     !workspaceId ? "bg-white/10" : "hover:bg-white/5"
@@ -626,6 +647,7 @@ export function AppShell({
                       setWorkspaceId(workspace.id);
                       setWorkspaceMenuOpen(false);
                       setActiveTab("tasks");
+                      if (isMobile) setSidebarCollapsed(true);
                     }}
                     className={`flex w-full items-center gap-2 rounded-lg px-3 py-2 text-sm ${
                       workspaceId === workspace.id
@@ -651,14 +673,17 @@ export function AppShell({
 
           {activeWorkspace && canManageWorkspace && (
             <div className="mt-4">
-              {!sidebarCollapsed && (
+              {(!sidebarCollapsed || isMobile) && (
                 <p className="mb-2 px-3 text-[10px] font-bold uppercase tracking-wider text-white/45">
                   Administração
                 </p>
               )}
               <button
                 type="button"
-                onClick={() => setActiveTab("admin")}
+                onClick={() => {
+                  setActiveTab("admin");
+                  if (isMobile) setSidebarCollapsed(true);
+                }}
                 className={`flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-semibold transition ${
                   activeTab === "admin"
                     ? "bg-white text-blue-950"
@@ -666,14 +691,14 @@ export function AppShell({
                 }`}
               >
                 <ShieldCheck className="size-5" />
-                {!sidebarCollapsed && "Painel administrativo"}
+                {(!sidebarCollapsed || isMobile) && "Painel administrativo"}
               </button>
             </div>
           )}
         </div>
 
         <div className="relative mt-3 shrink-0">
-          {accountMenuOpen && !sidebarCollapsed && (
+          {accountMenuOpen && (!sidebarCollapsed || isMobile) && (
             <div className="absolute bottom-[calc(100%+8px)] left-0 right-0 z-50 rounded-xl border border-white/10 bg-slate-950 p-1.5 shadow-2xl">
               <button
                 type="button"
@@ -696,7 +721,7 @@ export function AppShell({
           <button
             type="button"
             onClick={() => {
-              if (sidebarCollapsed) {
+              if (sidebarCollapsed && !isMobile) {
                 openAccount("profile");
               } else {
                 setAccountMenuOpen((open) => !open);
@@ -716,7 +741,7 @@ export function AppShell({
                 <UserRound className="size-5" />
               )}
             </span>
-            {!sidebarCollapsed && (
+            {(!sidebarCollapsed || isMobile) && (
               <>
                 <span className="min-w-0 flex-1">
                   <span className="block truncate text-sm font-semibold">
@@ -734,28 +759,37 @@ export function AppShell({
       </aside>
 
       <section
-        className={`min-w-0 flex-1 p-4 transition-[margin] duration-200 sm:p-6 ${
-          sidebarCollapsed ? "ml-20" : "ml-72"
+        className={`min-w-0 flex-1 p-3 transition-[margin] duration-200 sm:p-6 ${
+          sidebarCollapsed ? "ml-0 min-[426px]:ml-20" : "ml-0 min-[426px]:ml-72"
         }`}
       >
         <div className="mx-auto max-w-5xl">
           <div
-            className={`mx-auto mb-6 max-w-3xl items-center gap-2 ${
-              activeTab === "admin" ? "hidden" : "flex"
+            className={`mx-auto mb-6 max-w-3xl items-center gap-1.5 sm:gap-2 ${
+              activeTab === "admin" ? "flex min-[426px]:hidden" : "flex"
             }`}
           >
-            <div className="grid min-w-0 flex-1 grid-cols-3 rounded-xl bg-blue-950/50 p-1">
+            <button
+              type="button"
+              onClick={() => setSidebarCollapsed(false)}
+              className="grid size-10 shrink-0 place-items-center rounded-xl bg-blue-950/50 text-white/80 transition hover:bg-blue-950/70 hover:text-white sm:size-11 min-[426px]:hidden"
+              aria-label="Abrir menu lateral"
+              title="Abrir menu"
+            >
+              <Menu className="size-5" />
+            </button>
+            <div className="grid min-w-0 flex-1 grid-cols-3 gap-1 rounded-xl bg-blue-950/50 p-1">
               <button
                 type="button"
                 onClick={() => setActiveTab("tasks")}
-                className={`flex items-center justify-center gap-2 rounded-lg py-2 text-sm font-bold transition ${
+                className={`flex min-w-0 flex-col items-center justify-center gap-0.5 rounded-lg px-1 py-1.5 text-[11px] font-bold leading-tight transition sm:flex-row sm:gap-2 sm:px-2 sm:py-2 sm:text-sm ${
                   activeTab === "tasks"
                     ? "bg-white text-blue-950 shadow"
                     : "text-white/70 hover:text-white"
                 }`}
               >
-                <ListChecks className="size-4" />
-                Tarefas
+                <ListChecks className="size-3.5 shrink-0 sm:size-4" />
+                <span className="truncate">Tarefas</span>
               </button>
               <button
                 type="button"
@@ -770,7 +804,7 @@ export function AppShell({
                   }
                   setActiveTab("tickets");
                 }}
-                className={`flex items-center justify-center gap-2 rounded-lg py-2 text-sm font-bold transition ${
+                className={`flex min-w-0 flex-col items-center justify-center gap-0.5 rounded-lg px-1 py-1.5 text-[11px] font-bold leading-tight transition sm:flex-row sm:gap-2 sm:px-2 sm:py-2 sm:text-sm ${
                   activeTab === "tickets"
                     ? "bg-white text-blue-950 shadow"
                     : canUseTickets
@@ -778,32 +812,34 @@ export function AppShell({
                       : "cursor-not-allowed text-white/35"
                 }`}
               >
-                <Inbox className="size-4" />
-                Chamados
-                {!canUseTickets && (
-                  <span className="rounded bg-white/10 px-1.5 py-0.5 text-[10px] font-extrabold uppercase text-blue-100">
-                    Pro
-                  </span>
-                )}
+                <span className="wrap-break-words text-center">Chamados</span>
+                <span className="flex items-center gap-1">
+                  <Inbox className="wrap-break-words size-3.5 shrink-0 sm:size-4" />
+                  {!canUseTickets && (
+                    <span className="rounded bg-white/10 px-1 py-0.5 text-[9px] font-extrabold uppercase text-blue-100 sm:text-[10px]">
+                      Pro
+                    </span>
+                  )}
+                </span>
               </button>
               <button
                 type="button"
                 onClick={() => setActiveTab("pomodoro")}
-                className={`flex items-center justify-center gap-2 rounded-lg py-2 text-sm font-bold transition ${
+                className={`flex min-w-0 flex-col items-center justify-center gap-0.5 rounded-lg px-1 py-1.5 text-[11px] font-bold leading-tight transition sm:flex-row sm:gap-2 sm:px-2 sm:py-2 sm:text-sm ${
                   activeTab === "pomodoro"
                     ? "bg-white text-blue-950 shadow"
                     : "text-white/70 hover:text-white"
                 }`}
               >
-                <Timer className="size-4" />
-                Pomodoro
+                <Timer className="size-3.5 shrink-0 sm:size-4" />
+                <span className="wrap-break-words text-center">Pomodoro</span>
               </button>
             </div>
             <NotificationButton userId={userId} />
             <button
               type="button"
               onClick={() => setActiveTab("faq")}
-              className={`grid size-11 shrink-0 place-items-center rounded-xl transition ${
+              className={`grid size-10 shrink-0 place-items-center rounded-xl transition sm:size-11 ${
                 activeTab === "faq"
                   ? "bg-white text-blue-950"
                   : "bg-blue-950/50 text-white/70 hover:text-white"
