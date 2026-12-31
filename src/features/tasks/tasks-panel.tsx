@@ -80,6 +80,144 @@ interface TasksPanelProps {
 
 type DatedTask = Task & { dueAt: string | null };
 
+type StorageRef = {
+  bucket: string;
+  path: string;
+};
+
+const SIGNED_URL_TTL_SECONDS = 60 * 60; // 1 hora por sessão, renovado sob demanda
+const ATTACHMENT_PATTERN = /(!?\[([^\]]+)\]\(((?:https?:\/\/|storage:\/\/)[^)\s]+)\))/g;
+
+const signedUrlCache = new Map<
+  string,
+  { url: string; expiresAt: number }
+>();
+
+function toStorageUri(bucket: string, path: string): string {
+  return `storage://${bucket}/${path.replace(/^\/+/, "")}`;
+}
+
+function parseStorageRef(target: string): StorageRef | null {
+  const trimmed = target.trim();
+
+  if (trimmed.startsWith("storage://")) {
+    const withoutScheme = trimmed.slice("storage://".length);
+    const slashIndex = withoutScheme.indexOf("/");
+    if (slashIndex <= 0) return null;
+    return {
+      bucket: withoutScheme.slice(0, slashIndex),
+      path: withoutScheme.slice(slashIndex + 1),
+    };
+  }
+
+  // Compatibilidade retroativa com URLs assinadas ou públicas antigas salvas no banco
+  const match = trimmed.match(
+    /\/storage\/v1\/object\/(?:sign|public|authenticated)\/([^/]+)\/([^?#]+)/,
+  );
+  if (match) {
+    return {
+      bucket: decodeURIComponent(match[1]),
+      path: decodeURIComponent(match[2]),
+    };
+  }
+
+  return null;
+}
+
+async function resolveStorageRefs(
+  refs: StorageRef[],
+): Promise<Map<string, string>> {
+  const now = Date.now();
+  const resolved = new Map<string, string>();
+  const groupedMissing = new Map<string, Set<string>>();
+
+  for (const ref of refs) {
+    const key = `${ref.bucket}/${ref.path}`;
+    const cached = signedUrlCache.get(key);
+    if (cached && cached.expiresAt > now + 30_000) {
+      resolved.set(key, cached.url);
+      continue;
+    }
+    const bucketPaths = groupedMissing.get(ref.bucket) ?? new Set<string>();
+    bucketPaths.add(ref.path);
+    groupedMissing.set(ref.bucket, bucketPaths);
+  }
+
+  await Promise.all(
+    Array.from(groupedMissing.entries()).map(async ([bucket, pathSet]) => {
+      const paths = Array.from(pathSet);
+      const { data, error } = await supabase.storage
+        .from(bucket)
+        .createSignedUrls(paths, SIGNED_URL_TTL_SECONDS);
+
+      if (error || !data) {
+        return;
+      }
+
+      for (const item of data) {
+        const path = item.path;
+        if (!path || !item.signedUrl) continue;
+        const key = `${bucket}/${path}`;
+        signedUrlCache.set(key, {
+          url: item.signedUrl,
+          expiresAt: now + SIGNED_URL_TTL_SECONDS * 1000,
+        });
+        resolved.set(key, item.signedUrl);
+      }
+    }),
+  );
+
+  return resolved;
+}
+
+function collectStorageRefsFromValue(value: unknown, refs: StorageRef[]) {
+  if (!value) return;
+  if (Array.isArray(value)) {
+    for (const item of value) collectStorageRefsFromValue(item, refs);
+    return;
+  }
+  if (typeof value !== "object") return;
+
+  const node = value as Record<string, unknown>;
+  if (typeof node.storagePath === "string" && node.storagePath) {
+    refs.push({
+      bucket:
+        typeof node.bucket === "string" && node.bucket
+          ? node.bucket
+          : "task-attachments",
+      path: node.storagePath,
+    });
+  } else if (typeof node.url === "string") {
+    const ref = parseStorageRef(node.url);
+    if (ref) refs.push(ref);
+  }
+
+  if (typeof node.text === "string") {
+    for (const match of node.text.matchAll(ATTACHMENT_PATTERN)) {
+      const ref = parseStorageRef(match[3]);
+      if (ref) refs.push(ref);
+    }
+  }
+
+  if (Array.isArray(node.children)) {
+    collectStorageRefsFromValue(node.children, refs);
+  }
+}
+
+function collectStorageRefsFromText(text: string): StorageRef[] {
+  const refs: StorageRef[] = [];
+  if (isSerializedPlateValue(text)) {
+    collectStorageRefsFromValue(textToValue(text), refs);
+    return refs;
+  }
+
+  for (const match of text.matchAll(ATTACHMENT_PATTERN)) {
+    const ref = parseStorageRef(match[3]);
+    if (ref) refs.push(ref);
+  }
+  return refs;
+}
+
 // O input datetime-local usa o horário local; o banco guarda em UTC.
 function toInputValue(iso: string | null) {
   if (!iso) return "";
@@ -117,16 +255,23 @@ function textToValue(text: string): TElement[] {
     const parsed = JSON.parse(text);
     if (Array.isArray(parsed)) return parsed as TElement[];
   } catch {
-    // Texto legado salvo antes da persistencia rica.
+    // Texto legado salvo antes da persistência rica.
   }
 
   return (text.split(/\n/).length ? text.split(/\n/) : [""]).map(
     (paragraph) => {
-      const imageMatch = paragraph.match(/^!\[.*?\]\((.+)\)$/);
+      const imageMatch = paragraph.match(/^!\[(.*?)\]\((.+)\)$/);
       if (imageMatch) {
+        const rawTarget = imageMatch[2];
+        const parsedRef = parseStorageRef(rawTarget);
         return {
           type: "img",
-          url: imageMatch[1],
+          url: parsedRef
+            ? toStorageUri(parsedRef.bucket, parsedRef.path)
+            : rawTarget,
+          bucket: parsedRef?.bucket ?? "task-attachments",
+          storagePath: parsedRef?.path,
+          alt: imageMatch[1] || "Imagem da tarefa",
           children: [{ text: "" }],
         };
       }
@@ -145,7 +290,12 @@ function serializePlateValue(value: Descendant[]): string {
 function plateValueToText(value: Descendant[]): string {
   const readNode = (node: Descendant): string => {
     if ("text" in node && typeof node.text === "string") return node.text;
-    if ("url" in node && typeof node.url === "string") return "[Imagem]";
+    if (
+      ("storagePath" in node && typeof node.storagePath === "string") ||
+      ("url" in node && typeof node.url === "string")
+    ) {
+      return "[Imagem]";
+    }
     if ("children" in node && Array.isArray(node.children)) {
       return (node.children as Descendant[])
         .map((child) => readNode(child))
@@ -209,6 +359,13 @@ function getImageMimeType(fileName: string, mimeType: string) {
 function valueToText(value: Descendant[]): string {
   const readNode = (node: Descendant): string => {
     if ("text" in node && typeof node.text === "string") return node.text;
+    if ("storagePath" in node && typeof node.storagePath === "string") {
+      const bucket =
+        "bucket" in node && typeof node.bucket === "string"
+          ? node.bucket
+          : "task-attachments";
+      return `![Imagem](${toStorageUri(bucket, node.storagePath)})`;
+    }
     if ("url" in node && typeof node.url === "string") {
       return `![Imagem](${node.url})`;
     }
@@ -237,6 +394,26 @@ function TaskContent({
     url: string;
     name: string;
   } | null>(null);
+  const [resolvedUrls, setResolvedUrls] = useState<Map<string, string>>(
+    () => new Map(),
+  );
+
+  useEffect(() => {
+    const refs = collectStorageRefsFromText(text);
+    if (refs.length === 0) {
+      setResolvedUrls(new Map());
+      return;
+    }
+
+    let active = true;
+    void resolveStorageRefs(refs).then((map) => {
+      if (active) setResolvedUrls(map);
+    });
+
+    return () => {
+      active = false;
+    };
+  }, [text]);
 
   useEffect(() => {
     if (!previewImage) return;
@@ -248,8 +425,28 @@ function TaskContent({
     window.addEventListener("keydown", closeOnEscape);
     return () => window.removeEventListener("keydown", closeOnEscape);
   }, [previewImage]);
+
+  const getUrlForTarget = (
+    target: string,
+    explicitBucket?: unknown,
+    explicitPath?: unknown,
+  ): string => {
+    if (typeof explicitPath === "string" && explicitPath) {
+      const bucket =
+        typeof explicitBucket === "string" && explicitBucket
+          ? explicitBucket
+          : "task-attachments";
+      return resolvedUrls.get(`${bucket}/${explicitPath}`) ?? "";
+    }
+
+    const ref = parseStorageRef(target);
+    if (ref) {
+      return resolvedUrls.get(`${ref.bucket}/${ref.path}`) ?? target;
+    }
+    return target;
+  };
+
   const lines = text.split(/\n/);
-  const attachmentPattern = /(!?\[([^\]]+)\]\((https?:\/\/[^)\s]+)\))/g;
 
   const getDocumentType = (fileName: string) => {
     const extension = fileName.split(".").pop()?.toUpperCase();
@@ -258,7 +455,14 @@ function TaskContent({
 
   const downloadDocument = async (url: string, fileName: string) => {
     try {
-      const response = await fetch(url);
+      const ref = parseStorageRef(url);
+      let finalUrl = url;
+      if (ref) {
+        const fresh = await resolveStorageRefs([ref]);
+        finalUrl = fresh.get(`${ref.bucket}/${ref.path}`) ?? url;
+      }
+
+      const response = await fetch(finalUrl);
       if (!response.ok) {
         throw new Error(
           `Não foi possível baixar o arquivo (${response.status}).`,
@@ -302,7 +506,7 @@ function TaskContent({
         .join(" ");
 
       const attachmentMatches = [
-        ...textValue.matchAll(/(!?\[([^\]]+)\]\((https?:\/\/[^)\s]+)\))/g),
+        ...textValue.matchAll(ATTACHMENT_PATTERN),
       ];
 
       if (attachmentMatches.length > 0) {
@@ -324,7 +528,8 @@ function TaskContent({
 
           const fullMatch = match[1];
           const name = match[2];
-          const url = match[3];
+          const rawUrl = match[3];
+          const url = getUrlForTarget(rawUrl);
 
           if (!fullMatch.startsWith("!")) {
             const documentType = getDocumentType(name);
@@ -350,7 +555,7 @@ function TaskContent({
                 </span>
                 <span className="flex shrink-0 items-center gap-1">
                   <a
-                    href={url}
+                    href={url || undefined}
                     target="_blank"
                     rel="noopener noreferrer"
                     title={`Abrir ${name} no navegador`}
@@ -362,7 +567,7 @@ function TaskContent({
                   </a>
                   <button
                     type="button"
-                    onClick={() => void downloadDocument(url, name)}
+                    onClick={() => void downloadDocument(rawUrl, name)}
                     title={`Baixar ${name} para escolher um aplicativo`}
                     aria-label={`Baixar documento ${name}`}
                     className="inline-flex h-8 items-center gap-1.5 rounded-md px-2 text-xs font-semibold text-blue-100 transition hover:bg-white/10 hover:text-white"
@@ -378,17 +583,23 @@ function TaskContent({
               <button
                 key={`${key}-image-${matchIndex}`}
                 type="button"
-                onClick={() => setPreviewImage({ url, name })}
+                onClick={() => url && setPreviewImage({ url, name })}
                 title="Ampliar imagem"
                 aria-label={`Ampliar imagem ${name || "da tarefa"}`}
                 className="relative overflow-hidden rounded-lg ring-1 ring-white/10 transition hover:ring-blue-300/60"
               >
-                <img
-                  src={url}
-                  alt={name || "Imagem da tarefa"}
-                  className="max-h-30 max-w-full object-contain"
-                  loading="lazy"
-                />
+                {url ? (
+                  <img
+                    src={url}
+                    alt={name || "Imagem da tarefa"}
+                    className="max-h-30 max-w-full object-contain"
+                    loading="lazy"
+                  />
+                ) : (
+                  <div className="flex h-24 w-36 items-center justify-center bg-slate-900/60 text-xs text-blue-200">
+                    Carregando...
+                  </div>
+                )}
                 <span className="absolute bottom-2 right-2 grid size-8 place-items-center rounded-full bg-slate-950/80 text-white shadow-lg">
                   <ZoomIn className="size-4" />
                 </span>
@@ -434,28 +645,49 @@ function TaskContent({
         return renderText(richNode, key);
       }
 
-      if (richNode.type === "img" && typeof richNode.url === "string") {
-        const imageUrl = richNode.url;
+      if (
+        richNode.type === "img" &&
+        (typeof richNode.storagePath === "string" ||
+          typeof richNode.url === "string")
+      ) {
+        const rawTarget =
+          typeof richNode.url === "string" ? richNode.url : "";
+        const imageUrl = getUrlForTarget(
+          rawTarget,
+          richNode.bucket,
+          richNode.storagePath,
+        );
+        const imageName =
+          typeof richNode.alt === "string" && richNode.alt
+            ? richNode.alt
+            : "Imagem da tarefa";
         return (
           <button
             key={key}
             type="button"
             onClick={() =>
+              imageUrl &&
               setPreviewImage({
                 url: imageUrl,
-                name: "Imagem da tarefa",
+                name: imageName,
               })
             }
             title="Ampliar imagem"
             aria-label="Ampliar imagem da tarefa"
             className="relative overflow-hidden rounded-lg ring-1 ring-white/10 transition hover:ring-blue-300/60"
           >
-            <img
-              src={imageUrl}
-              alt="Imagem da tarefa"
-              className="max-h-30 max-w-full object-contain"
-              loading="lazy"
-            />
+            {imageUrl ? (
+              <img
+                src={imageUrl}
+                alt={imageName}
+                className="max-h-30 max-w-full object-contain"
+                loading="lazy"
+              />
+            ) : (
+              <div className="flex h-24 w-36 items-center justify-center bg-slate-900/60 text-xs text-blue-200">
+                Carregando...
+              </div>
+            )}
             <span className="absolute bottom-2 right-2 grid size-8 place-items-center rounded-full bg-slate-950/80 text-white shadow-lg">
               <ZoomIn className="size-4" />
             </span>
@@ -584,7 +816,7 @@ function TaskContent({
           const parts: ReactNode[] = [];
           let lastIndex = 0;
 
-          for (const match of line.matchAll(attachmentPattern)) {
+          for (const match of line.matchAll(ATTACHMENT_PATTERN)) {
             const matchIndex = match.index ?? 0;
             if (matchIndex > lastIndex) {
               parts.push(
@@ -599,7 +831,8 @@ function TaskContent({
 
             const fullMatch = match[1];
             const name = match[2];
-            const url = match[3];
+            const rawUrl = match[3];
+            const url = getUrlForTarget(rawUrl);
             const isImage = fullMatch.startsWith("!");
 
             if (isImage) {
@@ -607,17 +840,23 @@ function TaskContent({
                 <button
                   key={`image-${index}-${matchIndex}`}
                   type="button"
-                  onClick={() => setPreviewImage({ url, name })}
+                  onClick={() => url && setPreviewImage({ url, name })}
                   title="Ampliar imagem"
                   aria-label={`Ampliar imagem ${name || "da tarefa"}`}
                   className="relative self-start overflow-hidden rounded-lg ring-1 ring-white/10 transition hover:ring-blue-300/60 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-300"
                 >
-                  <img
-                    src={url}
-                    alt={name || "Imagem da tarefa"}
-                    className="max-h-30 max-w-full object-contain"
-                    loading="lazy"
-                  />
+                  {url ? (
+                    <img
+                      src={url}
+                      alt={name || "Imagem da tarefa"}
+                      className="max-h-30 max-w-full object-contain"
+                      loading="lazy"
+                    />
+                  ) : (
+                    <div className="flex h-24 w-36 items-center justify-center bg-slate-900/60 text-xs text-blue-200">
+                      Carregando...
+                    </div>
+                  )}
                   <span className="absolute bottom-2 right-2 grid size-8 place-items-center rounded-full bg-slate-950/80 text-white shadow-lg">
                     <ZoomIn className="size-4" />
                   </span>
@@ -647,7 +886,7 @@ function TaskContent({
                   </span>
                   <span className="flex shrink-0 items-center gap-1">
                     <a
-                      href={url}
+                      href={url || undefined}
                       target="_blank"
                       rel="noopener noreferrer"
                       title={`Abrir ${name} no navegador`}
@@ -659,7 +898,7 @@ function TaskContent({
                     </a>
                     <button
                       type="button"
-                      onClick={() => void downloadDocument(url, name)}
+                      onClick={() => void downloadDocument(rawUrl, name)}
                       title={`Baixar ${name} para escolher um aplicativo`}
                       aria-label={`Baixar documento ${name}`}
                       className="inline-flex h-8 items-center gap-1.5 rounded-md px-2 text-xs font-semibold text-blue-100 transition hover:bg-white/10 hover:text-white"
@@ -867,21 +1106,24 @@ function TaskTextEditor({
         return;
       }
 
-      const { data, error: urlError } = await supabase.storage
+      const storageUri = toStorageUri("task-attachments", path);
+      const { data: signedData } = await supabase.storage
         .from("task-attachments")
-        .createSignedUrl(path, 60 * 60 * 24);
+        .createSignedUrl(path, SIGNED_URL_TTL_SECONDS);
 
-      if (urlError || !data?.signedUrl) {
-        toast("Não foi possível carregar o anexo", {
-          description: urlError?.message ?? "URL temporária indisponível.",
-          style: { background: "#7f1d1d", color: "white" },
+      if (signedData?.signedUrl) {
+        signedUrlCache.set(`task-attachments/${path}`, {
+          url: signedData.signedUrl,
+          expiresAt: Date.now() + SIGNED_URL_TTL_SECONDS * 1000,
         });
-        return;
       }
 
       editor.tf.insertNodes({
         type: "img",
-        url: data.signedUrl,
+        url: storageUri,
+        bucket: "task-attachments",
+        storagePath: path,
+        alt: file.name || "Imagem da tarefa",
         children: [{ text: "" }],
       });
     } catch (error) {
@@ -966,19 +1208,19 @@ function TaskTextEditor({
         return;
       }
 
-      const { data, error: urlError } = await supabase.storage
+      const storageUri = toStorageUri("task-documents", path);
+      const { data: signedData } = await supabase.storage
         .from("task-documents")
-        .createSignedUrl(path, 60 * 60 * 24);
+        .createSignedUrl(path, SIGNED_URL_TTL_SECONDS);
 
-      if (urlError || !data?.signedUrl) {
-        toast("Não foi possível carregar o documento", {
-          description: urlError?.message ?? "URL temporária indisponível.",
-          style: { background: "#7f1d1d", color: "white" },
+      if (signedData?.signedUrl) {
+        signedUrlCache.set(`task-documents/${path}`, {
+          url: signedData.signedUrl,
+          expiresAt: Date.now() + SIGNED_URL_TTL_SECONDS * 1000,
         });
-        return;
       }
 
-      editor.tf.insertText(`[${file.name}](${data.signedUrl})`);
+      editor.tf.insertText(`[${file.name}](${storageUri})`);
       toast("Documento anexado", {
         description: file.name,
       });
@@ -1088,7 +1330,7 @@ function TaskTextEditor({
               />
               <input
                 type="file"
-                accept=".pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.txt,.csv,.md,application/pdf,application/msword,application/vnd.openxmlformats-officedocument.wordprocessingml.document,application/vnd.ms-excel,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.ms-powerpoint,application/vnd.openxmlformats-officedocument.presentationml.presentation,text/plain,text/csv,text/markdown,text/x-markdown"
+                accept=".pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.txt,.csv,.md,application/pdf,application/msword,application/vnd.openxmlformats-officedocument.wordprocessingml.document,application/vnd.ms-excel,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.openxmlformats-officedocument.presentationml.presentation,text/plain,text/csv,text/markdown,text/x-markdown"
                 className="sr-only"
                 disabled={uploadingDocument}
                 onChange={attachDocument}
